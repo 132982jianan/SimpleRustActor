@@ -1,6 +1,7 @@
 use crate::modules::actor_handler::{GomokuMatchActorHandler, GomokuRoomMgrActorHandler};
 use crate::modules::gomoku_match::manager::GomokuMatchManager;
 use crate::modules::gomoku_match::GomokuMatchService;
+use crate::modules::gomoku_room_mgr::manager::GomokuRoomMgrManager;
 use crate::modules::gomoku_room_mgr::GomokuRoomMgrService;
 use crate::rpc::CenterRpcImpl;
 use anyhow::Result;
@@ -21,13 +22,14 @@ impl CenterStart {
     /// 一屏注册 Center 全部领域 Bean、ActorHandler 与 gRPC 实现至 DI 容器
     pub fn register_beans(container: &Container) {
         container
-            ////////// 五子棋匹配与房间路由领域（3）//////////
+            ////////// 五子棋匹配与房间路由领域（4）//////////
             .provide(Arc::new(GomokuMatchManager::default()))
-            .provide_raw_service(Arc::new(GomokuMatchService::new()))
-            .provide_raw_service(Arc::new(GomokuRoomMgrService::new()))
+            .provide_service(Arc::new(GomokuMatchService::default()))
+            .provide(Arc::new(GomokuRoomMgrManager))
+            .provide_service(Arc::new(GomokuRoomMgrService::default()))
             ////////// ActorHandler 与 gRPC 服务（3）//////////
             .provide_actor_handler(Arc::new(GomokuMatchActorHandler::default()))
-            .provide_actor_handler(Arc::new(GomokuRoomMgrActorHandler))
+            .provide_actor_handler(Arc::new(GomokuRoomMgrActorHandler::default()))
             .provide(Arc::new(CenterRpcImpl::default()));
     }
 

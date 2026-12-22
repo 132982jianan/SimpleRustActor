@@ -1,6 +1,5 @@
 use crate::modules::gomoku::manager::GomokuProtoManager;
 use crate::modules::player::actor::PlayerActor;
-use crate::modules::player::manager::PlayerManager;
 use crate::modules::player::PlayerService;
 use crate::modules::rank::RankService;
 use common::context::NodeContext;
@@ -90,7 +89,7 @@ impl GomokuMatchManager {
         match joinMatchAnswer {
             Some(answer) if answer.code == ErrorCode::ErrOk as i32 => {
                 playerState.mark_dirty();
-                PlayerManager::flush_player(playerState).await;
+                self.player_service.flush_player(playerState).await;
                 self.rank_service
                     .sync_player_ranks(&playerState.player)
                     .await;
@@ -151,7 +150,7 @@ impl GomokuMatchManager {
                 playerState.player.beans += matchEntryFee;
                 playerState.matching = false;
                 playerState.mark_dirty();
-                PlayerManager::flush_player(playerState).await;
+                self.player_service.flush_player(playerState).await;
                 self.rank_service
                     .sync_player_ranks(&playerState.player)
                     .await;

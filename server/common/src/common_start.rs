@@ -1,11 +1,12 @@
+use crate::actor::ActorManager;
 use crate::config::ConfigLoader;
 use crate::context::{NodeContext, NodeId, NodeKind};
 use crate::di::Container;
 use crate::lifecycle::ServiceLifecycle;
 use crate::log::init_logging;
-use crate::modules::config::{ConfigService, GlobalConfigModule};
+use crate::modules::config::{ConfigManager, ConfigService, GlobalConfigModule};
 use crate::modules::event::EventService;
-use crate::modules::game_time::GameTimeService;
+use crate::modules::game_time::{GameTimeOffsetManager, GameTimeService};
 use crate::modules::id::IdService;
 use crate::modules::rank::{RankConfigModule, RankRedisManager};
 use crate::modules::room::RoomConfigModule;
@@ -24,27 +25,30 @@ pub struct CommonStart;
 impl CommonStart {
     /// 一屏注册全部公共基础设施与 Luban 配置模块至 DI 容器
     pub fn register_common_beans(container: &Container) {
-        let configService = Arc::new(ConfigService::new());
+        let configManager = Arc::new(ConfigManager::new());
         let globalConfigModule = Arc::new(GlobalConfigModule::new());
         let shopConfigModule = Arc::new(ShopConfigModule::new());
         let rankConfigModule = Arc::new(RankConfigModule::new());
         let roomConfigModule = Arc::new(RoomConfigModule::new());
 
-        configService.register_module(globalConfigModule.clone());
-        configService.register_module(shopConfigModule.clone());
-        configService.register_module(rankConfigModule.clone());
-        configService.register_module(roomConfigModule.clone());
+        configManager.register_module(globalConfigModule.clone());
+        configManager.register_module(shopConfigModule.clone());
+        configManager.register_module(rankConfigModule.clone());
+        configManager.register_module(roomConfigModule.clone());
 
         container
-            ////////// 策划配置模块（5）//////////
-            .provide_raw_service(configService)
+            ////////// 策划配置模块（6）//////////
+            .provide_raw(configManager)
+            .provide_service(Arc::new(ConfigService::default()))
             .provide_raw(globalConfigModule)
             .provide_raw(shopConfigModule)
             .provide_raw(rankConfigModule)
             .provide_raw(roomConfigModule)
-            ////////// 公共核心服务（4）//////////
+            ////////// 公共核心基础设施与服务（6）//////////
+            .provide_raw(Arc::new(ActorManager::new()))
+            .provide(Arc::new(GameTimeOffsetManager))
             .provide_raw_service(Arc::new(EventService::new()))
-            .provide_raw_service(Arc::new(GameTimeService::new()))
+            .provide_service(Arc::new(GameTimeService::default()))
             .provide_raw_service(Arc::new(IdService::new()))
             .provide_raw_service(Arc::new(RankRedisManager::new()));
     }

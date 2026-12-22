@@ -362,7 +362,7 @@ impl PlayerManager {
         if !playerState.dirty {
             return Ok(ActorAnswer { ok: true });
         }
-        Self::flush_player(playerState).await;
+        self.flush_player(playerState).await;
         Ok(ActorAnswer { ok: true })
     }
 
@@ -423,7 +423,7 @@ impl PlayerManager {
             });
         }
 
-        Self::flush_player(playerState).await;
+        self.flush_player(playerState).await;
 
         let _ = RedisManager::global()
             .hdel(RedisKey::OnlinePlayerHash.key(), &playerId.to_string())
@@ -434,7 +434,7 @@ impl PlayerManager {
         Ok(ActorAnswer { ok: true })
     }
 
-    pub async fn flush_player(playerState: &mut PlayerActorState) {
+    pub async fn flush_player(&self, playerState: &mut PlayerActorState) {
         playerState.player.updated_at = BsonDateTime::from_millis(GameClock::global().now_millis());
         if let Err(saveError) = Db::global().db_player.replace(&playerState.player).await {
             error!(

@@ -16,6 +16,9 @@ use common::service::{Service, ServiceOrder};
  */
 #[derive(Default, Injectable)]
 pub struct AccountService {
+    // 组合式 Actor 管理器：向指定 accountId 的 AccountActor 派发登录、登出、互踢、心跳、上行路由与停服消息
+    #[inject]
+    actor_manager: Inject<ActorManager>,
     // 账号核心管理器：处理跨服 MongoDB 原子占位、互踢、登出与选服逻辑
     #[inject]
     account_manager: Inject<AccountManager>,
@@ -30,7 +33,7 @@ impl AccountService {
         accountLoginAsk: AccountLoginAsk,
     ) -> AccountLoginAnswer {
         let accountActorId = AccountActorId::new(accountLoginAsk.account_id.clone());
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLoginAsk)
             .await
             .unwrap_or_else(|| AccountLoginAnswer {
@@ -46,7 +49,7 @@ impl AccountService {
         accountLogoutAsk: AccountLogoutAsk,
     ) -> AccountLogoutAnswer {
         let accountActorId = AccountActorId::new(accountLogoutAsk.account_id.clone());
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLogoutAsk)
             .await
             .unwrap_or(AccountLogoutAnswer { ok: false })
@@ -58,7 +61,7 @@ impl AccountService {
         gameKickAccountAsk: GameKickAccountAsk,
     ) -> GameKickAccountAnswer {
         let accountActorId = AccountActorId::new(gameKickAccountAsk.account_id.clone());
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<AccountActorId, AccountActorState, _, _>(
                 accountActorId,
                 gameKickAccountAsk,
@@ -69,7 +72,7 @@ impl AccountService {
 
     /// 停服时优雅关闭本节点全部在线 AccountActor 并等待玩家落库完成
     pub async fn call_all_account_actor_shutdown(&self) {
-        ActorManager::global()
+        self.actor_manager
             .finalize_proto::<AccountActorId, AccountActorState, _>(GameKickAccountAsk {
                 account_id: String::new(),
                 reason: LogoutReason::LogoutServerShutdown as i32,
@@ -84,7 +87,7 @@ impl AccountService {
         accountClientMessageAsk: AccountClientMsgAsk,
     ) -> AccountClientMsgAnswer {
         let accountActorId = AccountActorId::new(accountClientMessageAsk.account_id.clone());
-        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
+        self.actor_manager.post_proto::<AccountActorId, AccountActorState, _>(
             accountActorId,
             accountClientMessageAsk,
         );
@@ -93,7 +96,7 @@ impl AccountService {
 
     /// 收到已登录会话的心跳时，异步投递至对应 AccountActor 转发给在线 PlayerActor
     pub fn post_account_actor_heartbeat(&self, accountId: String, sessionId: i64) {
-        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
+        self.actor_manager.post_proto::<AccountActorId, AccountActorState, _>(
             AccountActorId::new(accountId),
             AccountHeartbeatAsk {
                 session_id: sessionId,

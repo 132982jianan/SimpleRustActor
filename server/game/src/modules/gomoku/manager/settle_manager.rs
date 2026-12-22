@@ -1,5 +1,4 @@
 use crate::modules::player::actor::PlayerActor;
-use crate::modules::player::manager::PlayerManager;
 use crate::modules::player::PlayerService;
 use crate::modules::rank::RankService;
 use bson::DateTime as BsonDateTime;
@@ -50,7 +49,7 @@ impl GomokuSettleManager {
         playerState.matching = false;
         playerState.mark_dirty();
 
-        PlayerManager::flush_player(playerState).await;
+        self.player_service.flush_player(playerState).await;
         self.rank_service
             .sync_player_ranks(&playerState.player)
             .await;

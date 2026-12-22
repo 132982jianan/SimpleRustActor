@@ -24,12 +24,12 @@ impl ServiceLifecycle {
     }
 
     pub async fn start(container: &Container) -> Result<()> {
-        let actorManager = ActorManager::global();
+        let actorManager = container.must_get::<ActorManager>();
         let actorHandlers = container.actor_handlers();
         info!("开始注册 ActorHandler，共 {} 个处理器", actorHandlers.len());
         for actorHandler in actorHandlers {
             info!("  [actor-handler] {}", actorHandler.name());
-            actorHandler.register_handlers(actorManager);
+            actorHandler.register_handlers(&actorManager);
         }
 
         let orderedServices = container.ordered_services();

@@ -1,3 +1,4 @@
+use crate::di::Injectable;
 use crate::redis::{RedisKey, RedisManager};
 use crate::time::GameClock;
 use anyhow::{anyhow, Result};
@@ -6,10 +7,11 @@ use tracing::info;
 const TIME_LOCK_SUFFIX: &str = "game_time_update";
 
 /// 分布式逻辑时钟偏移持久化管理器（Redis SET NX EX 锁仅限此运维调时使用）
+#[derive(Default, Injectable)]
 pub struct GameTimeOffsetManager;
 
 impl GameTimeOffsetManager {
-    pub async fn load_offset_from_redis() -> Result<i64> {
+    pub async fn load_offset_from_redis(&self) -> Result<i64> {
         let redisManager = RedisManager::global();
         let storedValue = redisManager
             .get_string(RedisKey::GameTimeOffset.key())
@@ -23,17 +25,17 @@ impl GameTimeOffsetManager {
         Ok(offsetMillis)
     }
 
-    pub async fn try_acquire_update_lock() -> Result<bool> {
+    pub async fn try_acquire_update_lock(&self) -> Result<bool> {
         let lockKey = format!("{}{}", RedisKey::Lock.key(), TIME_LOCK_SUFFIX);
         RedisManager::global().set_nx_ex(&lockKey, "1", 10).await
     }
 
-    pub async fn release_update_lock() {
+    pub async fn release_update_lock(&self) {
         let lockKey = format!("{}{}", RedisKey::Lock.key(), TIME_LOCK_SUFFIX);
         let _ = RedisManager::global().del(&lockKey).await;
     }
 
-    pub async fn save_offset_to_redis(offsetMillis: i64) -> Result<()> {
+    pub async fn save_offset_to_redis(&self, offsetMillis: i64) -> Result<()> {
         if offsetMillis < 0 {
             return Err(anyhow!("偏移量不能为负数"));
         }

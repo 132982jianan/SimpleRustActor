@@ -3,6 +3,7 @@ use crate::modules::gomoku_room_mgr::manager::GomokuRoomMgrManager;
 use anyhow::Result;
 use async_trait::async_trait;
 use common::actor::ActorManager;
+use common::di::{Inject, Injectable};
 use common::proto::rpc::{
     CenterGomokuRoomFinishedAnswer, CenterGomokuRoomFinishedAsk, GomokuRoomMgrQueryPlayerAnswer,
     GomokuRoomMgrQueryPlayerAsk, GomokuRoomMgrRegisterAnswer, GomokuRoomMgrRegisterAsk,
@@ -14,15 +15,27 @@ use std::time::Duration;
 use tracing::warn;
 
 /// 五子棋房间路由与 72h 过期棋谱清理领域服务
-pub struct GomokuRoomMgrService;
+#[derive(Default, Injectable)]
+pub struct GomokuRoomMgrService {
+    // 组合式 Actor 管理器：向全局单例 GomokuRoomMgrActor 派发房间登记、查询与终局清理消息
+    #[inject]
+    actor_manager: Inject<ActorManager>,
+    // 房间路由与棋谱清理管理器：执行定时与调时触发的 72 小时过期五子棋棋谱清理
+    #[inject]
+    gomoku_room_mgr_manager: Inject<GomokuRoomMgrManager>,
+}
 
-struct ReplayCleanupTimeListener;
+struct ReplayCleanupTimeListener {
+    gomoku_room_mgr_manager: Arc<GomokuRoomMgrManager>,
+}
 
 #[async_trait]
 impl GameTimeListener for ReplayCleanupTimeListener {
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, newGameTimeMillis: i64) {
-        if let Err(cleanError) =
-            GomokuRoomMgrManager::clean_expired_replays(newGameTimeMillis).await
+        if let Err(cleanError) = self
+            .gomoku_room_mgr_manager
+            .clean_expired_replays(newGameTimeMillis)
+            .await
         {
             warn!("调时触发过期五子棋棋谱清理失败: {:?}", cleanError);
         }
@@ -30,10 +43,6 @@ impl GameTimeListener for ReplayCleanupTimeListener {
 }
 
 impl GomokuRoomMgrService {
-    pub fn new() -> Self {
-        Self
-    }
-
     /// 调用 GomokuRoomMgrActor 登记新建五子棋房间与玩家路由映射
     pub async fn call_gomoku_room_mgr_actor_register(
         &self,
@@ -41,7 +50,7 @@ impl GomokuRoomMgrService {
         roomNodeId: i32,
         playerIds: Vec<i64>,
     ) -> bool {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<GomokuRoomMgrActorId, GomokuRoomMgrActorState, _, GomokuRoomMgrRegisterAnswer>(
                 GomokuRoomMgrActorId,
                 GomokuRoomMgrRegisterAsk {
@@ -60,7 +69,7 @@ impl GomokuRoomMgrService {
         &self,
         playerId: i64,
     ) -> Option<GomokuRoomMgrQueryPlayerAnswer> {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<GomokuRoomMgrActorId, GomokuRoomMgrActorState, _, _>(
                 GomokuRoomMgrActorId,
                 GomokuRoomMgrQueryPlayerAsk {
@@ -75,7 +84,7 @@ impl GomokuRoomMgrService {
         &self,
         centerGomokuRoomFinishedAsk: CenterGomokuRoomFinishedAsk,
     ) -> bool {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<GomokuRoomMgrActorId, GomokuRoomMgrActorState, _, CenterGomokuRoomFinishedAnswer>(
                 GomokuRoomMgrActorId,
                 centerGomokuRoomFinishedAsk,
@@ -86,29 +95,27 @@ impl GomokuRoomMgrService {
     }
 
     pub async fn clean_expired_replays(&self, cutoffMillis: i64) -> Result<u64> {
-        GomokuRoomMgrManager::clean_expired_replays(cutoffMillis).await
-    }
-}
-
-impl Default for GomokuRoomMgrService {
-    fn default() -> Self {
-        Self::new()
+        self.gomoku_room_mgr_manager
+            .clean_expired_replays(cutoffMillis)
+            .await
     }
 }
 
 #[async_trait]
 impl Service for GomokuRoomMgrService {
     async fn on_after_init(&self) -> Result<()> {
-        GameClock::global().register_listener(Arc::new(ReplayCleanupTimeListener));
+        let roomManagerForListener = self.gomoku_room_mgr_manager.arc();
+        GameClock::global().register_listener(Arc::new(ReplayCleanupTimeListener {
+            gomoku_room_mgr_manager: roomManagerForListener,
+        }));
         // 启动定时清理过期 72h 棋谱任务（每 5 分钟执行一次）
-        tokio::spawn(async {
+        let roomManagerForTask = self.gomoku_room_mgr_manager.arc();
+        tokio::spawn(async move {
             let mut cleanupInterval = tokio::time::interval(Duration::from_secs(300));
             loop {
                 cleanupInterval.tick().await;
                 let nowMillis = GameClock::global().now_millis();
-                if let Err(cleanError) =
-                    GomokuRoomMgrManager::clean_expired_replays(nowMillis).await
-                {
+                if let Err(cleanError) = roomManagerForTask.clean_expired_replays(nowMillis).await {
                     warn!("定时清理过期五子棋棋谱失败: {:?}", cleanError);
                 }
             }

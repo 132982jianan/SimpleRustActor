@@ -1,5 +1,6 @@
 use crate::modules::game_time::model::{GameTimeOperation, GameTimeResponse, UpdateGameTimeRequest};
 use async_trait::async_trait;
+use common::di::{Inject, Injectable};
 use common::modules::game_time::{GameTimeOffsetManager, NodeTimeSyncResult, UpdateGameTimeResponse};
 use common::proto::rpc::{CenterCleanExpiredGomokuReplaysAsk, DaemonUpdateGameTimeAsk};
 use common::rpc::Cluster;
@@ -8,12 +9,14 @@ use common::time::GameClock;
 use tracing::{info, warn};
 
 /// Insight 分布式逻辑时钟推进与清零重置服务
-pub struct InsightTimeService;
+#[derive(Default, Injectable)]
+pub struct InsightTimeService {
+    // 逻辑时钟偏移持久化管理器：获取/释放 Redis 调时互斥锁并将新偏移量落盘至 Redis
+    #[inject]
+    game_time_offset_manager: Inject<GameTimeOffsetManager>,
+}
 
 impl InsightTimeService {
-    pub fn new() -> Self {
-        Self
-    }
 
     pub fn get_game_time(&self) -> GameTimeResponse {
         let gameClock = GameClock::global();
@@ -30,7 +33,11 @@ impl InsightTimeService {
         &self,
         updateRequest: UpdateGameTimeRequest,
     ) -> UpdateGameTimeResponse {
-        let lockAcquired = match GameTimeOffsetManager::try_acquire_update_lock().await {
+        let lockAcquired = match self
+            .game_time_offset_manager
+            .try_acquire_update_lock()
+            .await
+        {
             Ok(acquired) => acquired,
             Err(lockError) => {
                 return self.error_response(format!("获取调时锁失败: {lockError}"));
@@ -41,7 +48,7 @@ impl InsightTimeService {
         }
 
         let updateResponse = self.do_update_game_time(updateRequest).await;
-        GameTimeOffsetManager::release_update_lock().await;
+        self.game_time_offset_manager.release_update_lock().await;
         updateResponse
     }
 
@@ -114,8 +121,10 @@ impl InsightTimeService {
             }
         }
 
-        if let Err(saveError) =
-            GameTimeOffsetManager::save_offset_to_redis(newOffsetMillis).await
+        if let Err(saveError) = self
+            .game_time_offset_manager
+            .save_offset_to_redis(newOffsetMillis)
+            .await
         {
             return self.error_response(format!("持久化时间偏移到 Redis 失败: {saveError}"));
         }
@@ -189,12 +198,6 @@ impl InsightTimeService {
             day_key: gameClock.day_key(),
             nodes: Vec::new(),
         }
-    }
-}
-
-impl Default for InsightTimeService {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

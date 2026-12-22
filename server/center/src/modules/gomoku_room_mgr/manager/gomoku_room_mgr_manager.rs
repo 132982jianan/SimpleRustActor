@@ -1,5 +1,6 @@
 use crate::modules::gomoku_room_mgr::actor::{GomokuRoomMgrActor, RoomRoute};
 use bson::{doc, DateTime as BsonDateTime};
+use common::di::Injectable;
 use common::mongo::Db;
 use common::proto::rpc::{
     CenterGomokuRoomFinishedAnswer, CenterGomokuRoomFinishedAsk, GomokuRoomMgrQueryPlayerAnswer,
@@ -9,10 +10,12 @@ use common::time::GameClock;
 use tracing::info;
 
 /// 五子棋房间路由与 72 小时过期棋谱清理管理器
+#[derive(Default, Injectable)]
 pub struct GomokuRoomMgrManager;
 
 impl GomokuRoomMgrManager {
     pub async fn handle_register(
+        &self,
         gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
         gomokuRoomMgrRegisterAsk: GomokuRoomMgrRegisterAsk,
     ) -> Result<GomokuRoomMgrRegisterAnswer, String> {
@@ -31,6 +34,7 @@ impl GomokuRoomMgrManager {
     }
 
     pub async fn handle_query_player(
+        &self,
         gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
         gomokuRoomMgrQueryPlayerAsk: GomokuRoomMgrQueryPlayerAsk,
     ) -> Result<GomokuRoomMgrQueryPlayerAnswer, String> {
@@ -54,6 +58,7 @@ impl GomokuRoomMgrManager {
     }
 
     pub async fn handle_room_finished(
+        &self,
         gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
         centerGomokuRoomFinishedAsk: CenterGomokuRoomFinishedAsk,
     ) -> Result<CenterGomokuRoomFinishedAnswer, String> {
@@ -87,7 +92,7 @@ impl GomokuRoomMgrManager {
     }
 
     /// 清理 expireAt <= cutoffMillis 的过期五子棋棋谱文档
-    pub async fn clean_expired_replays(cutoffMillis: i64) -> anyhow::Result<u64> {
+    pub async fn clean_expired_replays(&self, cutoffMillis: i64) -> anyhow::Result<u64> {
         let actualCutoffMillis = if cutoffMillis > 0 {
             cutoffMillis
         } else {

@@ -23,7 +23,7 @@ impl RoomStart {
             ////////// 五子棋对局房间领域（3）//////////
             .provide(Arc::new(GomokuRoomProtoManager))
             .provide(Arc::new(GomokuRoomManager::default()))
-            .provide_raw_service(Arc::new(GomokuRoomService::new()))
+            .provide_service(Arc::new(GomokuRoomService::default()))
             ////////// ActorHandler 与 gRPC 服务（2）//////////
             .provide_actor_handler(Arc::new(GomokuRoomActorHandler::default()))
             .provide(Arc::new(GomokuRoomRpcImpl::default()));

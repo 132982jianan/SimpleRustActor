@@ -22,6 +22,9 @@ use std::time::Duration;
  */
 #[derive(Default, Injectable)]
 pub struct PlayerService {
+    // 组合式 Actor 管理器：向指定 playerId 的 PlayerActor 派发登录、登出、业务协议、推送、匹配、结算与定时存盘消息
+    #[inject]
+    actor_manager: Inject<ActorManager>,
     // 会话领域服务：通过当前绑定的 sessionId 向客户端发送下行响应或推送
     #[inject]
     session_service: Inject<SessionService>,
@@ -30,12 +33,14 @@ pub struct PlayerService {
     player_manager: Inject<PlayerManager>,
 }
 
-struct PlayerDayTimeListener;
+struct PlayerDayTimeListener {
+    actor_manager: Arc<ActorManager>,
+}
 
 #[async_trait]
 impl GameTimeListener for PlayerDayTimeListener {
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, _newGameTimeMillis: i64) {
-        ActorManager::global()
+        self.actor_manager
             .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerCheckDayAsk {});
     }
 }
@@ -49,7 +54,7 @@ impl PlayerService {
         playerId: i64,
         playerLoginAsk: PlayerLoginAsk,
     ) -> ActorAnswer {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
                 PlayerActorId::new(playerId),
                 playerLoginAsk,
@@ -64,7 +69,7 @@ impl PlayerService {
         playerId: i64,
         playerLogoutAsk: PlayerLogoutAsk,
     ) -> ActorAnswer {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
                 PlayerActorId::new(playerId),
                 playerLogoutAsk,
@@ -79,7 +84,7 @@ impl PlayerService {
         playerId: i64,
         playerClientMessageAsk: PlayerClientMsgAsk,
     ) -> bool {
-        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
+        self.actor_manager.post_proto::<PlayerActorId, PlayerActorState, _>(
             PlayerActorId::new(playerId),
             playerClientMessageAsk,
         );
@@ -88,7 +93,7 @@ impl PlayerService {
 
     /// 异步投递玩家心跳至 PlayerActor
     pub fn post_player_actor_heartbeat(&self, playerId: i64) -> bool {
-        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
+        self.actor_manager.post_proto::<PlayerActorId, PlayerActorState, _>(
             PlayerActorId::new(playerId),
             PlayerHeartbeatAsk {},
         );
@@ -101,7 +106,7 @@ impl PlayerService {
         gamePushPlayerAsk: GamePushPlayerAsk,
     ) -> GamePushPlayerAnswer {
         let playerActorId = PlayerActorId::new(gamePushPlayerAsk.player_id);
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(playerActorId, gamePushPlayerAsk)
             .await
             .unwrap_or(GamePushPlayerAnswer { ok: false })
@@ -113,7 +118,7 @@ impl PlayerService {
         gameGomokuMatchSuccessAsk: GameGomokuMatchSuccessAsk,
     ) -> GameGomokuMatchSuccessAnswer {
         let playerActorId = PlayerActorId::new(gameGomokuMatchSuccessAsk.player_id);
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(
                 playerActorId,
                 gameGomokuMatchSuccessAsk,
@@ -128,7 +133,7 @@ impl PlayerService {
         gameGomokuSettleAsk: GameGomokuSettleAsk,
     ) -> Option<GameGomokuSettleAnswer> {
         let playerActorId = PlayerActorId::new(gameGomokuSettleAsk.player_id);
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(
                 playerActorId,
                 gameGomokuSettleAsk,
@@ -138,13 +143,13 @@ impl PlayerService {
 
     /// 广播唤醒本节点全部在线 PlayerActor 检查业务日变化
     pub fn post_all_player_actor_check_day(&self) {
-        ActorManager::global()
+        self.actor_manager
             .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerCheckDayAsk {});
     }
 
     /// 广播唤醒本节点全部在线 PlayerActor 执行脏数据定时落盘
     pub fn post_all_player_actor_save_profile(&self) {
-        ActorManager::global()
+        self.actor_manager
             .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerSaveProfileAsk {});
     }
 
@@ -184,6 +189,11 @@ impl PlayerService {
                 player: Some(playerState.player.to_brief(true)),
             },
         );
+    }
+
+    /// 将玩家内存主档立即落盘至 MongoDB（供商城、匹配与结算等跨模块业务在关键资产变更后调用）
+    pub async fn flush_player(&self, playerState: &mut PlayerActorState) {
+        self.player_manager.flush_player(playerState).await;
     }
 
     /******************* PlayerActor 邮箱内处理入口 *******************/
@@ -274,13 +284,17 @@ impl Service for PlayerService {
     }
 
     async fn on_after_init(&self) -> Result<()> {
-        GameClock::global().register_listener(Arc::new(PlayerDayTimeListener));
-        tokio::spawn(async {
+        let actorManagerForListener = self.actor_manager.arc();
+        GameClock::global().register_listener(Arc::new(PlayerDayTimeListener {
+            actor_manager: actorManagerForListener,
+        }));
+        let actorManagerForSaveTask = self.actor_manager.arc();
+        tokio::spawn(async move {
             let mut saveInterval = tokio::time::interval(Duration::from_secs(300));
             saveInterval.tick().await;
             loop {
                 saveInterval.tick().await;
-                ActorManager::global()
+                actorManagerForSaveTask
                     .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerSaveProfileAsk {});
             }
         });

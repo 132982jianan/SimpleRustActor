@@ -1,7 +1,6 @@
 use crate::actor::actor_group::ActorFuture;
 use crate::actor::{ActorContext, ActorGroup, ActorId, ActorState};
 use dashmap::DashMap;
-use once_cell::sync::Lazy;
 use prost::Message;
 use std::any::{Any, TypeId};
 use std::sync::Arc;
@@ -105,22 +104,16 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
     }
 }
 
-/// 全局组合式 Protobuf Actor 管理器（管理全进程所有 ActorGroup 与消息原语）
+/// 全局组合式 Protobuf Actor 管理器（管理全进程所有 ActorGroup 与消息原语，由 DI 容器统一托管注入）
 pub struct ActorManager {
     groups: DashMap<TypeId, Arc<dyn Any + Send + Sync>>,
 }
-
-static GLOBAL_ACTOR_MANAGER: Lazy<ActorManager> = Lazy::new(ActorManager::new);
 
 impl ActorManager {
     pub fn new() -> Self {
         Self {
             groups: DashMap::new(),
         }
-    }
-
-    pub fn global() -> &'static Self {
-        &GLOBAL_ACTOR_MANAGER
     }
 
     fn group<Id: ActorId, S: ActorState>(&self) -> Arc<ActorGroup<Id, S>> {

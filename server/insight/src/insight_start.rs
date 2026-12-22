@@ -35,7 +35,7 @@ impl InsightStart {
             .provide(Arc::new(ClusterNodesController::default()))
             .provide(Arc::new(ReloadConfigController::default()))
             ////////// 分布式逻辑时钟领域（4）//////////
-            .provide_raw_service(Arc::new(InsightTimeService::new()))
+            .provide_service(Arc::new(InsightTimeService::default()))
             .provide(Arc::new(GetTimeController::default()))
             .provide(Arc::new(UpdateTimeController::default()))
             .provide(Arc::new(ResetTimeController::default()));

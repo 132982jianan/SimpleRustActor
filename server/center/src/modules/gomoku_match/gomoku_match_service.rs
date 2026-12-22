@@ -1,6 +1,7 @@
 use crate::modules::gomoku_match::actor::{GomokuMatchActorId, GomokuMatchActorState};
 use async_trait::async_trait;
 use common::actor::ActorManager;
+use common::di::{Inject, Injectable};
 use common::proto::rpc::{
     CenterCancelGomokuMatchAnswer, CenterCancelGomokuMatchAsk, CenterJoinGomokuMatchAnswer,
     CenterJoinGomokuMatchAsk,
@@ -8,19 +9,20 @@ use common::proto::rpc::{
 use common::service::Service;
 
 /// 五子棋匹配领域服务（对外唯一入口）
-pub struct GomokuMatchService;
+#[derive(Default, Injectable)]
+pub struct GomokuMatchService {
+    // 组合式 Actor 管理器：向全局单例 GomokuMatchActor 串行派发匹配入队与取消排队消息
+    #[inject]
+    actor_manager: Inject<ActorManager>,
+}
 
 impl GomokuMatchService {
-    pub fn new() -> Self {
-        Self
-    }
-
     /// 调用 GomokuMatchActor 执行玩家加入五子棋快速匹配队列
     pub async fn call_gomoku_match_actor_join(
         &self,
         centerJoinGomokuMatchAsk: CenterJoinGomokuMatchAsk,
     ) -> Option<CenterJoinGomokuMatchAnswer> {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<GomokuMatchActorId, GomokuMatchActorState, _, _>(
                 GomokuMatchActorId,
                 centerJoinGomokuMatchAsk,
@@ -33,7 +35,7 @@ impl GomokuMatchService {
         &self,
         playerId: i64,
     ) -> Option<CenterCancelGomokuMatchAnswer> {
-        ActorManager::global()
+        self.actor_manager
             .call_proto::<GomokuMatchActorId, GomokuMatchActorState, _, _>(
                 GomokuMatchActorId,
                 CenterCancelGomokuMatchAsk {
@@ -41,12 +43,6 @@ impl GomokuMatchService {
                 },
             )
             .await
-    }
-}
-
-impl Default for GomokuMatchService {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

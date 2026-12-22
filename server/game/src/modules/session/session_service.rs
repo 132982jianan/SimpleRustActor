@@ -22,17 +22,22 @@ use tokio::sync::mpsc;
  */
 #[derive(Default, Injectable)]
 pub struct SessionService {
+    // 组合式 Actor 管理器：向指定 sessionId 的 SessionActor 派发连接、上行消息、下行推送、踢人、断线与停服消息
+    #[inject]
+    actor_manager: Inject<ActorManager>,
     // 会话核心管理器：执行账号登录校验、心跳、上行路由与连接生命周期管理
     #[inject]
     session_manager: Inject<SessionManager>,
 }
 
-struct SessionTimeListener;
+struct SessionTimeListener {
+    actor_manager: Arc<ActorManager>,
+}
 
 #[async_trait]
 impl GameTimeListener for SessionTimeListener {
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, _newGameTimeMillis: i64) {
-        ActorManager::global()
+        self.actor_manager
             .broadcast_proto::<SessionActorId, SessionActorState, _>(SessionSyncGameTimeAsk {});
     }
 }
@@ -47,7 +52,7 @@ impl SessionService {
         outboundSender: mpsc::UnboundedSender<OutboundWsCmd>,
     ) {
         let initialState = SessionActorState::new(sessionId, outboundSender);
-        ActorManager::global()
+        self.actor_manager
             .post_proto_with_initial_state::<SessionActorId, SessionActorState, _>(
                 SessionActorId::new(sessionId),
                 SessionConnectedAsk {},
@@ -61,7 +66,7 @@ impl SessionService {
         sessionId: i64,
         sessionClientMessageAsk: SessionClientMsgAsk,
     ) {
-        ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
+        self.actor_manager.post_proto::<SessionActorId, SessionActorState, _>(
             SessionActorId::new(sessionId),
             sessionClientMessageAsk,
         );
@@ -69,7 +74,7 @@ impl SessionService {
 
     /// 投递连接断开事件至对应 SessionActor
     pub fn post_session_actor_disconnected(&self, sessionId: i64, disconnectReason: String) {
-        ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
+        self.actor_manager.post_proto::<SessionActorId, SessionActorState, _>(
             SessionActorId::new(sessionId),
             SessionDisconnectedAsk {
                 reason: disconnectReason,
@@ -80,7 +85,7 @@ impl SessionService {
     /// 直接透传 SessionPushAsk Protobuf 向指定 SessionActor 推送下行消息
     pub fn post_session_actor_push(&self, sessionPushAsk: SessionPushAsk) -> SessionPushAnswer {
         let targetSessionId = sessionPushAsk.session_id;
-        ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
+        self.actor_manager.post_proto::<SessionActorId, SessionActorState, _>(
             SessionActorId::new(targetSessionId),
             sessionPushAsk,
         );
@@ -125,7 +130,7 @@ impl SessionService {
     /// 直接透传 SessionKickAsk Protobuf 踢出指定 SessionActor 并关闭连接
     pub fn post_session_actor_kick(&self, sessionKickAsk: SessionKickAsk) {
         let targetSessionId = sessionKickAsk.session_id;
-        ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
+        self.actor_manager.post_proto::<SessionActorId, SessionActorState, _>(
             SessionActorId::new(targetSessionId),
             sessionKickAsk,
         );
@@ -133,13 +138,13 @@ impl SessionService {
 
     /// 向本节点全部在线 SessionActor 广播同步最新逻辑时间
     pub fn post_all_session_actor_sync_game_time(&self) {
-        ActorManager::global()
+        self.actor_manager
             .broadcast_proto::<SessionActorId, SessionActorState, _>(SessionSyncGameTimeAsk {});
     }
 
     /// 停服时以 Protobuf 广播优雅关闭本节点全部 SessionActor
     pub async fn call_all_session_actor_shutdown(&self, shutdownReason: impl Into<String>) {
-        ActorManager::global()
+        self.actor_manager
             .finalize_proto::<SessionActorId, SessionActorState, _>(SessionShutdownAsk {
                 reason: shutdownReason.into(),
             })
@@ -255,7 +260,10 @@ impl Service for SessionService {
     }
 
     async fn on_after_init(&self) -> Result<()> {
-        GameClock::global().register_listener(Arc::new(SessionTimeListener));
+        let actorManagerForListener = self.actor_manager.arc();
+        GameClock::global().register_listener(Arc::new(SessionTimeListener {
+            actor_manager: actorManagerForListener,
+        }));
         Ok(())
     }
 }

@@ -1,5 +1,4 @@
 use crate::modules::player::actor::{PlayerActor, PlayerActorState};
-use crate::modules::player::manager::PlayerManager;
 use crate::modules::player::PlayerService;
 use crate::modules::rank::RankService;
 use crate::modules::shop::manager::ShopProtoManager;
@@ -109,7 +108,7 @@ impl ShopManager {
             .inc_shop_purchased(&currentDay, shopBuyRequest.shop_id);
         playerState.player.beans += shopConfig.beans;
         playerState.mark_dirty();
-        PlayerManager::flush_player(playerState).await;
+        self.player_service.flush_player(playerState).await;
         self.rank_service
             .sync_player_ranks(&playerState.player)
             .await;
