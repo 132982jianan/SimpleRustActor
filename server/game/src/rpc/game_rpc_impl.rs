@@ -26,6 +26,7 @@ pub struct GameRpcImpl {
 
 #[tonic::async_trait]
 impl GameRpcService for GameRpcImpl {
+    /// 受理跨 Game 节点发来的账号顶号互踢 RPC 请求
     async fn kick_account(
         &self,
         grpcRequest: Request<GameKickAccountAsk>,
@@ -37,6 +38,7 @@ impl GameRpcService for GameRpcImpl {
         Ok(Response::new(gameKickAccountAnswer))
     }
 
+    /// 受理 Center/Room 发来的下行推送请求并转发至目标 PlayerActor
     async fn push_to_player(
         &self,
         grpcRequest: Request<GamePushPlayerAsk>,
@@ -48,6 +50,7 @@ impl GameRpcService for GameRpcImpl {
         Ok(Response::new(gamePushPlayerAnswer))
     }
 
+    /// 受理五子棋匹配成功通知并转发至目标 PlayerActor 绑定房间路由
     async fn notify_gomoku_match_success(
         &self,
         grpcRequest: Request<GameGomokuMatchSuccessAsk>,
@@ -59,12 +62,13 @@ impl GameRpcService for GameRpcImpl {
         Ok(Response::new(gameGomokuMatchSuccessAnswer))
     }
 
+    /// 受理五子棋终局结算通知，在线走 PlayerActor 结算、离线走直写兜底
     async fn notify_gomoku_game_settle(
         &self,
         grpcRequest: Request<GameGomokuSettleAsk>,
     ) -> Result<Response<GameGomokuSettleAnswer>, Status> {
+        // 1. 优先尝试投递至在线 PlayerActor 串行结算，若玩家已离线则走直写 MongoDB 与刷榜兜底
         let gameGomokuSettleAsk = grpcRequest.into_inner();
-        // 在线玩家在 PlayerActor 串行结算；若已离线则直接更新 MongoDB 并刷新 Redis 排行榜
         let gameGomokuSettleAnswer = match self
             .player_service
             .call_player_actor_gomoku_game_settle(gameGomokuSettleAsk.clone())

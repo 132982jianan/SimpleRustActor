@@ -33,7 +33,9 @@ pub struct GomokuMatchManager {
 }
 
 impl GomokuMatchManager {
+    /// 处理玩家开始五子棋匹配请求，预扣入场豆并调用 Center 入队（失败回滚）
     pub async fn handle_match_start(&self, playerActor: &mut PlayerActor) {
+        // 1. 校验玩家不在房、未在排队且豆子余额满足入场费要求
         let Some(playerState) = playerActor.state_mut() else {
             return;
         };
@@ -70,7 +72,7 @@ impl GomokuMatchManager {
             return;
         }
 
-        // 先在 PlayerActor 内预扣入场豆并标记排队，再调用 Center（失败或超时原地全额回滚）
+        // 2. 先在 PlayerActor 内预扣入场豆并标记排队，再调用 Center 入队
         playerState.player.beans -= matchEntryFee;
         playerState.matching = true;
         let playerBrief = playerState.player.to_brief(true);
@@ -86,6 +88,7 @@ impl GomokuMatchManager {
         })
         .await;
 
+        // 3. 入队成功则立即落盘刷榜并推送状态，失败或超时则原地全额退豆回滚
         match joinMatchAnswer {
             Some(answer) if answer.code == ErrorCode::ErrOk as i32 => {
                 playerState.mark_dirty();
@@ -120,7 +123,9 @@ impl GomokuMatchManager {
         }
     }
 
+    /// 处理玩家取消五子棋匹配请求，出队成功后退还入场豆
     pub async fn handle_match_cancel(&self, playerActor: &mut PlayerActor) {
+        // 1. 校验玩家当前处于匹配排队状态，并调用 Center 请求移出队列
         let Some(playerState) = playerActor.state_mut() else {
             return;
         };
@@ -144,6 +149,7 @@ impl GomokuMatchManager {
         })
         .await;
 
+        // 2. 根据 Center 移出结果决定退豆存盘刷榜或保持已成局不退豆，最后下发响应
         match cancelMatchAnswer {
             Some(answer) if answer.removed => {
                 let matchEntryFee = self.room_config.get().match_entry_fee;
@@ -182,11 +188,13 @@ impl GomokuMatchManager {
         }
     }
 
+    /// 处理 Center 下发的匹配成功通知，绑定玩家房间路由并推送客户端
     pub async fn handle_match_success(
         &self,
         playerActor: &mut PlayerActor,
         matchSuccessAsk: GameGomokuMatchSuccessAsk,
     ) -> Result<GameGomokuMatchSuccessAnswer, String> {
+        // 1. 更新玩家内存中的匹配标记与活跃房间路由信息
         let Some(playerState) = playerActor.state_mut() else {
             return Ok(GameGomokuMatchSuccessAnswer { ok: false });
         };
@@ -194,6 +202,7 @@ impl GomokuMatchManager {
         playerState.room_id = matchSuccessAsk.room_id;
         playerState.room_node_id = matchSuccessAsk.room_node_id;
 
+        // 2. 构建并下发匹配成功推送给客户端，记录绑定日志
         let matchSuccessPush = self
             .gomoku_proto_manager
             .build_match_success_push(&matchSuccessAsk);

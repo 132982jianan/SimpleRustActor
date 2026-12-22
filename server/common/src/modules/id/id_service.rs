@@ -33,18 +33,21 @@ impl IdService {
             | (nodeIdValue & 0x3f)
     }
 
+    /// 生成基于本节点分组的全局唯一聊天消息 ID
     pub fn new_chat_id(&self) -> i64 {
         self.chat_id_group
             .get_or_init(|| IdGroup::new(Self::compute_node_group(0)))
             .gen_id()
     }
 
+    /// 生成基于本节点分组的全局唯一会话 ID
     pub fn new_session_id(&self) -> i64 {
         self.session_id_group
             .get_or_init(|| IdGroup::new(Self::compute_node_group(1)))
             .gen_id()
     }
 
+    /// 通过 MongoDB 原子自增序列分配全局唯一玩家 ID
     pub async fn new_player_id(&self) -> Result<PlayerId> {
         let sequenceValue = Db::global()
             .db_global
@@ -53,6 +56,7 @@ impl IdService {
         Ok(PlayerId::gen_player_id(sequenceValue, GlobalDb::code()))
     }
 
+    /// 通过 MongoDB 原子自增序列分配全局唯一五子棋房间 ID
     pub async fn new_gomoku_room_id(&self) -> Result<i64> {
         Db::global()
             .db_global
@@ -60,6 +64,7 @@ impl IdService {
             .await
     }
 
+    /// 通过 MongoDB 原子自增序列分配全局唯一五子棋棋谱回放 ID
     pub async fn new_gomoku_replay_id(&self) -> Result<i64> {
         Db::global()
             .db_global

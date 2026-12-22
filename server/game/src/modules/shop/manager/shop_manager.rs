@@ -27,6 +27,7 @@ pub struct ShopManager {
 }
 
 impl ShopManager {
+    /// 构建并向玩家客户端主动推送当前商城货架与今日限购状态
     pub fn push_shelf(&self, playerState: &PlayerActorState) {
         let shopShelf = self.shop_proto_manager.build_shelf(playerState);
         let shopShelfPush = self.shop_proto_manager.build_shop_shelf_push(shopShelf);
@@ -34,11 +35,13 @@ impl ShopManager {
             .post_to_client(playerState, &shopShelfPush);
     }
 
+    /// 处理客户端商城货架列表查询请求并下发最新货架快照
     pub async fn handle_shop_list(
         &self,
         playerActor: &mut PlayerActor,
         _shopListRequest: ShopListReq,
     ) {
+        // 1. 构建当前逻辑日的商城货架快照并下发商城列表响应
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -50,11 +53,13 @@ impl ShopManager {
             .post_to_client(playerState, &shopListResponse);
     }
 
+    /// 校验配置一致性与每日限购后执行领豆或购豆发奖、存盘与刷榜
     pub async fn handle_shop_buy(
         &self,
         playerActor: &mut PlayerActor,
         shopBuyRequest: ShopBuyReq,
     ) {
+        // 1. 校验商品配置存在性、客户端快照一致性（防跨日/热重载错买）与每日限购上限
         let Some(playerState) = playerActor.state_mut() else {
             return;
         };
@@ -103,6 +108,7 @@ impl ShopManager {
             return;
         }
 
+        // 2. 累加当日已购次数与豆子资产，立即落盘 MongoDB 并刷新 Redis 排行榜
         playerState
             .player
             .inc_shop_purchased(&currentDay, shopBuyRequest.shop_id);
@@ -113,6 +119,7 @@ impl ShopManager {
             .sync_player_ranks(&playerState.player)
             .await;
 
+        // 3. 构建最新货架快照，下发购买结果响应与玩家资产同步推送
         let shopShelf = self.shop_proto_manager.build_shelf(playerState);
         let shopBuyResponse = self.shop_proto_manager.build_shop_buy_resp(
             ErrorCode::ErrOk,

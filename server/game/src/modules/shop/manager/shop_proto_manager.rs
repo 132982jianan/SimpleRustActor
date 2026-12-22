@@ -24,6 +24,7 @@ impl ShopProtoManager {
         businessDay: &str,
         purchasedMap: &HashMap<String, HashMap<String, i32>>,
     ) -> ShopShelf {
+        // 1. 按序遍历商城配置表并关联玩家当日已购次数，生成货架商品列表
         let dayRecord = purchasedMap.get(businessDay);
         let shopItems = self
             .shop_config
@@ -45,6 +46,7 @@ impl ShopProtoManager {
                 }
             })
             .collect();
+        // 2. 封装业务日期与商品列表为 ShopShelf 协议对象
         ShopShelf {
             day: businessDay.to_string(),
             items: shopItems,

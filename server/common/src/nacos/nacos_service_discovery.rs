@@ -43,11 +43,14 @@ impl NacosServiceDiscovery {
         }
     }
 
+    /// 获取全局单例 Nacos 服务发现实例
     pub fn global() -> &'static Arc<Self> {
         &GLOBAL_DISCOVERY
     }
 
+    /// 初始化拉取并订阅全集群 5 类节点服务实例，同时启动周期性兜底刷新任务
     pub async fn start(&self) -> Result<()> {
+        // 1. 遍历全部节点类型，初始拉取实例快照并注册 Nacos 变更订阅
         let nacosClient = NacosClient::global();
         for &nodeKind in NodeKind::all() {
             if let Ok(serviceInstances) = nacosClient.get_instances(nodeKind).await {
@@ -74,7 +77,7 @@ impl NacosServiceDiscovery {
             }
         }
 
-        // 周期性兜底刷新，确保跨容器网络抖动后迅速恢复节点视图
+        // 2. 启动 5 秒周期性兜底刷新协程，确保跨容器网络抖动后迅速恢复节点视图
         let serviceDiscovery = Self::global().clone();
         tokio::spawn(async move {
             let mut refreshInterval = tokio::time::interval(Duration::from_secs(5));
@@ -96,6 +99,7 @@ impl NacosServiceDiscovery {
     }
 
     fn apply_instances(&self, nodeKind: NodeKind, serviceInstances: &[ServiceInstance]) {
+        // 1. 过滤健康且启用的服务实例，解析为 NodeInfo 并按节点 ID 排序
         let mut parsedNodes: Vec<NodeInfo> = serviceInstances
             .iter()
             .filter(|serviceInstance| serviceInstance.healthy && serviceInstance.enabled)
@@ -109,6 +113,7 @@ impl NacosServiceDiscovery {
             .collect();
         parsedNodes.sort_by_key(|nodeInfo| nodeInfo.node_id.id());
 
+        // 2. 对比旧快照并更新本地缓存映射
         let hasChanged = match self.nodes_by_kind.get(&nodeKind) {
             Some(previousNodes) => previousNodes.as_ref().as_slice() != parsedNodes.as_slice(),
             None => !parsedNodes.is_empty(),
@@ -117,6 +122,7 @@ impl NacosServiceDiscovery {
         let nodeSnapshot = Arc::new(parsedNodes);
         self.nodes_by_kind.insert(nodeKind, nodeSnapshot.clone());
 
+        // 3. 节点列表发生变化时输出视图日志并触发全部订阅回调
         if hasChanged {
             info!(
                 "集群节点视图更新 {:?}: count={} [{}]",
@@ -138,10 +144,12 @@ impl NacosServiceDiscovery {
         }
     }
 
+    /// 注册集群节点列表变更回调函数
     pub fn subscribe(&self, changeCallback: NodeChangeCallback) {
         self.callbacks.write().unwrap().push(changeCallback);
     }
 
+    /// 获取指定节点类型的全部健康节点列表
     pub fn get_nodes(&self, nodeKind: NodeKind) -> Vec<NodeInfo> {
         self.nodes_by_kind
             .get(&nodeKind)
@@ -149,6 +157,7 @@ impl NacosServiceDiscovery {
             .unwrap_or_default()
     }
 
+    /// 按节点类型与节点 ID 精确查找单个健康节点信息
     pub fn get_node(&self, nodeKind: NodeKind, nodeId: NodeId) -> Option<NodeInfo> {
         self.nodes_by_kind
             .get(&nodeKind)?
@@ -157,6 +166,7 @@ impl NacosServiceDiscovery {
             .cloned()
     }
 
+    /// 获取当前缓存的全部类型健康节点列表
     pub fn get_all_nodes(&self) -> Vec<NodeInfo> {
         let mut allNodes = Vec::new();
         for &nodeKind in NodeKind::all() {
@@ -165,12 +175,14 @@ impl NacosServiceDiscovery {
         allNodes
     }
 
+    /// 选取指定节点类型的首个健康节点（适用于单例型服务）
     pub fn choose_single(&self, nodeKind: NodeKind) -> Option<NodeInfo> {
         self.nodes_by_kind
             .get(&nodeKind)
             .and_then(|nodeList| nodeList.first().cloned())
     }
 
+    /// 按轮询策略从指定节点类型中选取一个健康节点
     pub fn choose_round_robin(&self, nodeKind: NodeKind) -> Option<NodeInfo> {
         let nodeList = self.nodes_by_kind.get(&nodeKind)?;
         if nodeList.is_empty() {

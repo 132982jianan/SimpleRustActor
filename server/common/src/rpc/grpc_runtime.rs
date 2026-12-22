@@ -52,8 +52,10 @@ mod tests {
     #[derive(Default)]
     struct TestActorState;
 
+    /// 验证独立 gRPC Runtime 与业务 Actor Runtime 线程物理隔离
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn grpc_runtime_is_isolated_from_actor_runtime() {
+        // 1. 初始化测试节点身份与 ActorGroup，并注册记录运行线程名的测试处理器
         crate::context::NodeContext::init_identity(
             crate::context::NodeKind::Game,
             crate::context::NodeId::new(1),
@@ -83,6 +85,7 @@ mod tests {
             },
         );
 
+        // 2. 在独立 gRPC Runtime 上投递 Actor 调用并采集两边线程名
         let groupForGrpc = actorGroup.clone();
         let grpcThreadName = grpc_runtime_handle()
             .spawn(async move {
@@ -103,6 +106,7 @@ mod tests {
             .await
             .expect("gRPC runtime task failed");
 
+        // 3. 断言调用方运行在 grpc-worker-* 线程且 Actor 运行在业务 Runtime 线程
         let recordedActorThread = actorThreadName.lock().unwrap().clone();
         assert!(
             grpcThreadName.starts_with("grpc-worker-"),

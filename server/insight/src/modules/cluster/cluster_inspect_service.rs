@@ -12,7 +12,9 @@ impl ClusterInspectService {
         Self
     }
 
+    /// 并发采集全集群所有已注册节点的运行状态、时钟与资源指标
     pub async fn inspect_all_nodes(&self) -> Vec<ClusterNodeStatusResponse> {
+        // 1. 并发向全集群所有节点的 DaemonRpc 发起节点状态查询
         let daemonResults = Cluster::call_all_daemon(|mut daemonClient| async move {
             daemonClient
                 .node_status(Cluster::request(DaemonNodeStatusAsk {}))
@@ -20,6 +22,7 @@ impl ClusterInspectService {
         })
         .await;
 
+        // 2. 汇聚各节点成功指标或不可达错误信息并按节点类型与编号排序
         let mut nodeStatusList: Vec<ClusterNodeStatusResponse> = daemonResults
             .into_iter()
             .map(|(nodeInfo, callResult)| match callResult {
@@ -71,7 +74,9 @@ impl ClusterInspectService {
         nodeStatusList
     }
 
+    /// 并发广播触发全集群所有节点执行 Luban 策划配置表热重载
     pub async fn reload_all_configs(&self) -> Vec<NodeConfigReloadResponse> {
+        // 1. 并发向全集群所有节点的 DaemonRpc 广播 Luban 配置热重载指令
         let daemonResults = Cluster::call_all_daemon(|mut daemonClient| async move {
             daemonClient
                 .reload_config(Cluster::request(DaemonReloadConfigAsk {}))
@@ -79,6 +84,7 @@ impl ClusterInspectService {
         })
         .await;
 
+        // 2. 汇聚各节点热重载执行结果并按节点类型与编号排序
         let mut reloadResponseList: Vec<NodeConfigReloadResponse> = daemonResults
             .into_iter()
             .map(|(nodeInfo, callResult)| match callResult {

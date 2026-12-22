@@ -52,6 +52,7 @@ pub struct GomokuRoomManager {
 
 impl GomokuRoomManager {
     fn post_to_seat<M: ClientMessage>(roomSeat: &RoomSeat, message: &M) {
+        // 1. 跳过已离线座位，将强类型协议序列化后异步推送至玩家所属 Game 节点
         if !roomSeat.online {
             return;
         }
@@ -75,11 +76,13 @@ impl GomokuRoomManager {
         }
     }
 
+    /// 初始化纯内存五子棋房间状态、分配棋谱回放 ID 并向双方推送初始棋盘快照
     pub async fn handle_create(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomCreateAsk: GomokuRoomCreateAsk,
     ) -> Result<GomokuRoomCreateAnswer, String> {
+        // 1. 校验建房人数并申请全局唯一五子棋回放 ID
         if gomokuRoomCreateAsk.players.len() != 2 {
             gomokuRoomActor.close();
             return Ok(GomokuRoomCreateAnswer {
@@ -100,6 +103,7 @@ impl GomokuRoomManager {
             }
         };
 
+        // 2. 初始化黑白双席位与纯内存棋盘状态
         let mut roomSeats = Vec::with_capacity(2);
         for playerInit in gomokuRoomCreateAsk.players {
             let Some(playerBrief) = playerInit.brief else {
@@ -133,6 +137,7 @@ impl GomokuRoomManager {
             replay_actions: Vec::new(),
         };
 
+        // 3. 向双方广播初始房间快照并写入 GomokuRoomActor 状态
         let roomSnapshotPush = self.room_proto_manager.build_room_snapshot_push(&roomState);
         Self::broadcast(&roomState, &roomSnapshotPush);
         info!(
@@ -146,11 +151,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家断线重连，更新所在 Game 节点路由并补发房间快照与对手在线状态
     pub async fn handle_reconnect(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomPlayerReconnectAsk: GomokuRoomPlayerReconnectAsk,
     ) -> Result<GomokuRoomPlayerReconnectAnswer, String> {
+        // 1. 校验房间活跃状态及玩家座位归属
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomPlayerReconnectAnswer {
                 ok: false,
@@ -170,6 +177,7 @@ impl GomokuRoomManager {
             });
         };
 
+        // 2. 更新重连玩家的 Game 节点路由与在线状态，补发房间全量快照
         roomSeat.game_node_id = gomokuRoomPlayerReconnectAsk.new_game_node_id;
         roomSeat.online = true;
         if let Some(latestBrief) = gomokuRoomPlayerReconnectAsk.latest_brief {
@@ -179,6 +187,7 @@ impl GomokuRoomManager {
         let roomSnapshotPush = self.room_proto_manager.build_room_snapshot_push(roomState);
         Self::post_to_seat(&reconnectedSeat, &roomSnapshotPush);
 
+        // 3. 向对手推送重连上线状态变更通知
         if let Some(opponentSeat) = roomState.find_opponent(gomokuRoomPlayerReconnectAsk.player_id) {
             let playerStatusPush = self.room_proto_manager.build_player_status_push(
                 roomState.room_id,
@@ -200,11 +209,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家离线，标记座位离线状态并通知对手
     pub async fn handle_offline(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomPlayerOfflineAsk: GomokuRoomPlayerOfflineAsk,
     ) -> Result<GomokuRoomPlayerOfflineAnswer, String> {
+        // 1. 查找目标座位并将其在线标记置为离线
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomPlayerOfflineAnswer {
                 ok: false,
@@ -224,6 +235,7 @@ impl GomokuRoomManager {
             });
         };
 
+        // 2. 若状态由在线变为离线，向对手推送离线状态变更通知
         if wasOnline {
             if let Some(opponentSeat) =
                 roomState.find_opponent(gomokuRoomPlayerOfflineAsk.player_id)
@@ -243,11 +255,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家落子请求，校验轮次与坐标后广播落子并判定五连胜负或满盘和棋
     pub async fn handle_move(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomMoveAsk: GomokuRoomMoveAsk,
     ) -> Result<GomokuRoomMoveAnswer, String> {
+        // 1. 校验房间未终局、轮次归属、坐标边界及落子点空位
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
@@ -300,6 +314,7 @@ impl GomokuRoomManager {
             });
         }
 
+        // 2. 执行落子、清空待回应求和状态并记录回放着法
         let stepNumber = roomState
             .board
             .place(moveRequest.x, moveRequest.y, roomSeat.color);
@@ -321,6 +336,7 @@ impl GomokuRoomManager {
             y: moveRequest.y,
         });
 
+        // 3. 判定五连胜负或满盘和棋，更新下一手轮次并向双方广播落子
         let hasWon = roomState
             .board
             .check_five_in_row(moveRequest.x, moveRequest.y, roomSeat.color);
@@ -339,6 +355,7 @@ impl GomokuRoomManager {
                 .build_move_push(roomState.room_id, moveRecord, nextTurnColor);
         Self::broadcast(roomState, &movePush);
 
+        // 4. 若触发终局条件则立即进入终局归档与结算流程
         if hasWon {
             self.finish_game(
                 gomokuRoomActor,
@@ -364,11 +381,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家认输请求，记录回放动作并触发对手获胜终局结算
     pub async fn handle_resign(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomResignAsk: GomokuRoomResignAsk,
     ) -> Result<GomokuRoomResignAnswer, String> {
+        // 1. 校验房间未终局并定位认输方与对手座位
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
@@ -401,6 +420,7 @@ impl GomokuRoomManager {
             });
         };
 
+        // 2. 记录认输回放动作并触发对手获胜的终局结算流程
         roomState.replay_actions.push(GomokuReplayActionDoc {
             kind: GomokuReplayActionKind::GomokuReplayResign as i32,
             color: roomSeat.color as i32,
@@ -423,11 +443,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家发起求和请求，记录待回应求和状态并推送通知对手
     pub async fn handle_draw_offer(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomDrawOfferAsk: GomokuRoomDrawOfferAsk,
     ) -> Result<GomokuRoomDrawOfferAnswer, String> {
+        // 1. 校验房间未终局、无待处理求和且双方座位有效
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
@@ -470,6 +492,7 @@ impl GomokuRoomManager {
             });
         };
 
+        // 2. 标记待回应求和发起人、记录回放动作并通知对手
         roomState.pending_draw_offer_by = gomokuRoomDrawOfferAsk.player_id;
         roomState.replay_actions.push(GomokuReplayActionDoc {
             kind: GomokuReplayActionKind::GomokuReplayOfferDraw as i32,
@@ -492,11 +515,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 处理玩家回应求和请求，广播回应结果并在同意时触发和棋终局结算
     pub async fn handle_draw_respond(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomDrawRespondAsk: GomokuRoomDrawRespondAsk,
     ) -> Result<GomokuRoomDrawRespondAnswer, String> {
+        // 1. 校验房间未终局、存在对方发起的待回应求和及响应方座位有效
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
@@ -538,6 +563,7 @@ impl GomokuRoomManager {
             });
         };
 
+        // 2. 清空待回应标记、记录同意/拒绝回放动作并向双方广播回应结果
         roomState.pending_draw_offer_by = 0;
         let replayActionKind = if drawRespondRequest.accept {
             GomokuReplayActionKind::GomokuReplayAcceptDraw
@@ -558,6 +584,7 @@ impl GomokuRoomManager {
         );
         Self::broadcast(roomState, &drawResultPush);
 
+        // 3. 若对手同意求和则触发和棋终局结算
         if drawRespondRequest.accept {
             self.finish_game(
                 gomokuRoomActor,
@@ -575,11 +602,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 查询并返回当前五子棋房间内存缓存的近期聊天记录
     pub async fn handle_chat_history(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomChatHistoryAsk: GomokuRoomChatHistoryAsk,
     ) -> Result<GomokuRoomChatHistoryAnswer, String> {
+        // 1. 校验房间存在及请求玩家在席位内
         let Some(roomState) = gomokuRoomActor.state() else {
             return Ok(GomokuRoomChatHistoryAnswer {
                 response: Some(ChatHistoryResp {
@@ -603,6 +632,7 @@ impl GomokuRoomManager {
                 }),
             });
         }
+        // 2. 返回房间内存队列中缓存的近期聊天记录
         Ok(GomokuRoomChatHistoryAnswer {
             response: Some(ChatHistoryResp {
                 code: ErrorCode::ErrOk as i32,
@@ -613,11 +643,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 校验并广播房间内聊天消息，同时写入房间内存历史队列
     pub async fn handle_chat_send(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomChatSendAsk: GomokuRoomChatSendAsk,
     ) -> Result<GomokuRoomChatSendAnswer, String> {
+        // 1. 校验房间存在、玩家在席位内及聊天内容非空且未超长
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
@@ -660,6 +692,7 @@ impl GomokuRoomManager {
             });
         }
 
+        // 2. 分配聊天消息唯一 ID、写入有界历史队列并广播给房间双方
         let chatMessage = ChatMessage {
             msg_uid: self.id_service.new_chat_id(),
             channel: ChatChannel::ChatRoom as i32,
@@ -687,11 +720,13 @@ impl GomokuRoomManager {
         })
     }
 
+    /// 响应 Room 节点停服信号，记录日志并关闭当前纯内存五子棋房间 Actor
     pub async fn handle_shutdown(
         &self,
         gomokuRoomActor: &mut GomokuRoomActor,
         gomokuRoomShutdownAsk: GomokuRoomShutdownAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 记录停服销毁日志并立即关闭当前纯内存房间 Actor
         if let Some(roomState) = gomokuRoomActor.state() {
             info!(
                 "Room 停服销毁纯内存房间: roomId={}, reason={}",
@@ -709,6 +744,7 @@ impl GomokuRoomManager {
         winnerPlayerId: i64,
         gameOverReason: GomokuGameOverReason,
     ) {
+        // 1. 置终局标记、提取不可变终局快照并立即关闭房间 Actor（避免回调形成重入死锁）
         let Some(roomState) = gomokuRoomActor.state_mut() else {
             return;
         };
@@ -718,8 +754,6 @@ impl GomokuRoomManager {
         roomState.finished = true;
         roomState.pending_draw_offer_by = 0;
 
-        // 立刻提取不可变终局快照并关闭房间 Actor，随后异步执行归档与回写结算，
-        // 避免 PlayerActor -> RoomActor(handle_move/resign/draw) -> PlayerActor(notify_settle) 形成重入互等死锁。
         let roomId = roomState.room_id;
         let replayId = roomState.replay_id;
         let boardSize = roomState.board.size();
@@ -733,6 +767,7 @@ impl GomokuRoomManager {
         let rankConfig = self.rank_config.arc();
         let rankRedisManager = self.rank_redis_manager.arc();
 
+        // 2. 异步归档 72 逻辑小时五子棋棋谱至 MongoDB
         tokio::spawn(async move {
             let endedAtMillis = GameClock::global().now_millis();
             let expireAtMillis =
@@ -779,6 +814,7 @@ impl GomokuRoomManager {
                 }
             }
 
+            // 3. 逐席位回调所属 Game 节点结算，失败时执行离线直写 MongoDB 与刷榜兜底
             let mut settleDetails = Vec::with_capacity(seatsSnapshot.len());
             let mut playerIds = Vec::with_capacity(seatsSnapshot.len());
             for roomSeat in &seatsSnapshot {
@@ -851,6 +887,7 @@ impl GomokuRoomManager {
                 });
             }
 
+            // 4. 向双方广播终局结算详情并通知 Center 清理房间路由索引
             let gameOverPush = roomProtoManager.build_game_over_push(
                 roomId,
                 winnerColor,
@@ -886,6 +923,7 @@ impl GomokuRoomManager {
         beansDelta: i64,
         scoreDelta: i32,
     ) -> Option<(i64, i32)> {
+        // 1. 读取玩家 MongoDB 主档，累加胜负战绩与豆子积分后写回数据库
         let mut dbPlayer = Db::global().db_player.find_by_id(playerId).await.ok()??;
         dbPlayer.beans = (dbPlayer.beans + beansDelta).max(0);
         dbPlayer.score = (dbPlayer.score + scoreDelta).max(0);
@@ -897,6 +935,7 @@ impl GomokuRoomManager {
         dbPlayer.updated_at = BsonDateTime::from_millis(GameClock::global().now_millis());
         let _ = Db::global().db_player.replace(&dbPlayer).await;
 
+        // 2. 同步刷新 Redis 排行榜元数据与积分榜/豆子榜分值
         let _ = rankRedisManager
             .update_player_meta(&RankPlayerMeta {
                 player_id: dbPlayer.player_id,

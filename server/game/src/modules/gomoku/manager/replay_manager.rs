@@ -24,7 +24,9 @@ pub struct GomokuReplayManager {
 }
 
 impl GomokuReplayManager {
+    /// 查询玩家 72 逻辑小时内参与的五子棋历史棋谱列表并下发客户端
     pub async fn handle_replay_list(&self, playerActor: &mut PlayerActor) {
+        // 1. 按玩家参与身份与当前逻辑时间构造未过期棋谱查询条件
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -39,6 +41,7 @@ impl GomokuReplayManager {
             DbGomokuReplay::FIELD_EXPIRE_AT: { "$gt": nowDateTime }
         };
 
+        // 2. 按终局时间倒序从 MongoDB 拉取最多 50 条历史棋谱
         let replayCollection = Db::global().db_gomoku_replay.raw();
         let replayCursor = match replayCollection
             .find(queryFilter)
@@ -58,6 +61,7 @@ impl GomokuReplayManager {
             }
         };
 
+        // 3. 组装棋谱列表响应协议并推送给客户端
         let replayDocuments = replayCursor
             .try_collect::<Vec<_>>()
             .await
@@ -69,11 +73,13 @@ impl GomokuReplayManager {
             .post_to_client(playerState, &replayListResponse);
     }
 
+    /// 校验棋谱归属与有效期后查询单局完整着法数据并下发客户端
     pub async fn handle_replay_play(
         &self,
         playerActor: &mut PlayerActor,
         gomokuReplayPlayRequest: GomokuReplayPlayReq,
     ) {
+        // 1. 按 replayId 从 MongoDB 加载目标棋谱文档
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -102,7 +108,7 @@ impl GomokuReplayManager {
             return;
         };
 
-        // 二次校验归属与逻辑时间有效期（不暴露 roomId）
+        // 2. 二次校验玩家归属与逻辑时间有效期，防止越权或回放已过期棋谱
         if !replayDocument.involves_player(playerId)
             || replayDocument.expire_at.timestamp_millis() <= nowMillis
         {
@@ -115,6 +121,7 @@ impl GomokuReplayManager {
             return;
         }
 
+        // 3. 组装完整回放响应并下发给客户端
         let replayPlayResponse = self
             .gomoku_proto_manager
             .build_replay_play_resp(&replayDocument);

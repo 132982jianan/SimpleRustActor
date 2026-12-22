@@ -42,6 +42,7 @@ impl EventService {
         S: 'static,
         F: for<'a> Fn(&'a E) -> EventFuture<'a> + Send + Sync + 'static,
     {
+        // 1. 校验同事件下是否已存在相同订阅者类型，防止重复订阅
         let subscriberTypeId = TypeId::of::<S>();
         let subscriberName = short_type_name::<S>();
         let eventTypeId = TypeId::of::<E>();
@@ -56,6 +57,7 @@ impl EventService {
                 subscriberName
             );
         }
+        // 2. 将强类型处理函数擦除为统一闭包并登记到监听器列表
         let sharedHandler = Arc::new(handlerFunction);
         let erasedListener: ErasedListener = Arc::new(move |anyEvent| {
             let typedEvent = anyEvent
@@ -77,6 +79,7 @@ impl EventService {
         eventData: &E,
         isolateFailures: bool,
     ) -> Result<(), String> {
+        // 1. 读取并拷贝当前事件的监听器快照，随后立即释放 DashMap 读锁
         let Some(listenerEntries) = self.listeners.get(&TypeId::of::<E>()) else {
             return Ok(());
         };
@@ -86,6 +89,7 @@ impl EventService {
             .collect();
         drop(listenerEntries);
 
+        // 2. 按注册顺序依次异步执行全部监听器，并按配置决定是否隔离异常
         for (subscriberName, listenerHandler) in listenerSnapshot {
             if let Err(listenerError) = listenerHandler(eventData as &(dyn Any + Send + Sync)).await
             {

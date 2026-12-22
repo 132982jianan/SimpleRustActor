@@ -18,6 +18,7 @@ pub struct InsightTimeService {
 
 impl InsightTimeService {
 
+    /// 获取当前集群系统时间、逻辑时间、偏移量与业务日期快照
     pub fn get_game_time(&self) -> GameTimeResponse {
         let gameClock = GameClock::global();
         GameTimeResponse {
@@ -29,10 +30,12 @@ impl InsightTimeService {
         }
     }
 
+    /// 加分布式锁执行逻辑时间推进或清零重置，并全集群广播同步
     pub async fn update_game_time(
         &self,
         updateRequest: UpdateGameTimeRequest,
     ) -> UpdateGameTimeResponse {
+        // 1. 尝试获取 Redis 分布式调时互斥锁，防止并发修改逻辑时间
         let lockAcquired = match self
             .game_time_offset_manager
             .try_acquire_update_lock()
@@ -47,6 +50,7 @@ impl InsightTimeService {
             return self.error_response("已有调时操作正在执行，请稍后再试".to_string());
         }
 
+        // 2. 执行逻辑时间计算、持久化与全集群广播，完成后释放互斥锁
         let updateResponse = self.do_update_game_time(updateRequest).await;
         self.game_time_offset_manager.release_update_lock().await;
         updateResponse
@@ -56,6 +60,7 @@ impl InsightTimeService {
         &self,
         updateRequest: UpdateGameTimeRequest,
     ) -> UpdateGameTimeResponse {
+        // 1. 解析调时指令并计算目标逻辑时钟偏移量与是否强制重置
         let gameClock = GameClock::global();
         let systemNowMillis = GameClock::system_millis();
         let currentOffsetMillis = gameClock.offset_millis();
@@ -96,7 +101,7 @@ impl InsightTimeService {
             }
         };
 
-        // 重置回拨前必须先同步触发 Center 按回拨前逻辑时间清理已过期五子棋棋谱，防止过期棋谱复活
+        // 2. 若为清零回拨，先同步通知 Center 清理回拨前已过期的五子棋棋谱以防复活
         if forceReset {
             match Cluster::call_center(|mut centerClient| async move {
                 centerClient
@@ -121,6 +126,7 @@ impl InsightTimeService {
             }
         }
 
+        // 3. 将新偏移量持久化至 Redis 并立即应用到本节点时钟
         if let Err(saveError) = self
             .game_time_offset_manager
             .save_offset_to_redis(newOffsetMillis)
@@ -131,6 +137,7 @@ impl InsightTimeService {
 
         let _ = gameClock.apply_offset(newOffsetMillis, forceReset);
 
+        // 4. 并发广播给全集群所有节点应用新逻辑时间偏移并汇总同步结果
         let daemonResults = Cluster::call_all_daemon(move |mut daemonClient| async move {
             daemonClient
                 .update_game_time(Cluster::request(DaemonUpdateGameTimeAsk {

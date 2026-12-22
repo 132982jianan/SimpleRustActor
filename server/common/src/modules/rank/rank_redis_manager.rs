@@ -32,6 +32,7 @@ impl RankRedisManager {
         Self
     }
 
+    /// 将业务分值与时间戳编码为 ZSet 浮点分值，确保同分按先达者优先排序
     pub fn encode_rank_score(scoreValue: i64, epochMillis: i64) -> f64 {
         let clampedMillis = epochMillis.max(1);
         let remainingMillis = (Self::RANK_TIME_UPPER_BOUND_MILLIS - clampedMillis).max(1);
@@ -46,6 +47,7 @@ impl RankRedisManager {
         playerId: i64,
         scoreValue: i64,
     ) -> Result<()> {
+        // 1. 检查玩家当前榜内分值，整数分未变化则跳过以保留先达次序
         let redisManager = RedisManager::global();
         let memberKey = playerId.to_string();
         if let Some(existingScore) = redisManager.zscore(rankRedisKey, &memberKey).await? {
@@ -53,6 +55,7 @@ impl RankRedisManager {
                 return Ok(());
             }
         }
+        // 2. 读取 Redis 服务端时间戳编码复合分值并写入 ZSet
         let redisTimestampMillis = redisManager.current_redis_time_millis().await?;
         let encodedScore = Self::encode_rank_score(scoreValue, redisTimestampMillis);
         redisManager
@@ -60,6 +63,7 @@ impl RankRedisManager {
             .await
     }
 
+    /// 更新排行榜玩家昵称与头像等展示元数据快照
     pub async fn update_player_meta(&self, playerMeta: &RankPlayerMeta) -> Result<()> {
         let serializedMeta = serde_json::to_string(playerMeta)?;
         RedisManager::global()
@@ -71,15 +75,18 @@ impl RankRedisManager {
             .await
     }
 
+    /// 查询指定排行榜前 N 名玩家及其整数业务分值
     pub async fn get_top_rank(
         &self,
         rankRedisKey: &str,
         entryLimit: usize,
     ) -> Result<Vec<RankStanding>> {
+        // 1. 按分值降序从 Redis ZSet 拉取前 N 名原始条目
         let safeLimit = entryLimit.max(1);
         let rawEntries = RedisManager::global()
             .zrevrange_withscores(rankRedisKey, 0, (safeLimit - 1) as isize)
             .await?;
+        // 2. 解析玩家 ID 与整数业务分值并组装榜单列表
         let mut rankStandings = Vec::with_capacity(rawEntries.len());
         for (memberKey, encodedScore) in rawEntries {
             if let Ok(playerId) = memberKey.parse::<i64>() {
@@ -92,6 +99,7 @@ impl RankRedisManager {
         Ok(rankStandings)
     }
 
+    /// 查询指定玩家在排行榜中的名次（从 1 开始，未上榜返回 0）
     pub async fn get_player_rank(&self, rankRedisKey: &str, playerId: i64) -> Result<i32> {
         let rankIndexOption = RedisManager::global()
             .zrevrank(rankRedisKey, &playerId.to_string())
@@ -101,10 +109,12 @@ impl RankRedisManager {
             .unwrap_or(0))
     }
 
+    /// 批量查询多名玩家的排行榜展示元数据
     pub async fn get_rank_metas(
         &self,
         playerIds: &[i64],
     ) -> Result<HashMap<i64, RankPlayerMeta>> {
+        // 1. 空列表直接返回，否则将玩家 ID 转为 Hash 字段键并执行 HMGET
         if playerIds.is_empty() {
             return Ok(HashMap::new());
         }
@@ -115,6 +125,7 @@ impl RankRedisManager {
         let metaValues = RedisManager::global()
             .hmget(RedisKey::RankPlayerMetaHash.key(), &fieldKeys)
             .await?;
+        // 2. 反序列化各玩家展示元数据 JSON 并汇总为映射表
         let mut playerMetaMap = HashMap::new();
         for (playerId, metaJsonOption) in playerIds.iter().zip(metaValues.into_iter()) {
             if let Some(metaJson) = metaJsonOption {

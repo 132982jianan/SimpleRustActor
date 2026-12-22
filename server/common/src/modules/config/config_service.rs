@@ -14,18 +14,22 @@ pub struct ConfigService {
 }
 
 impl ConfigService {
+    /// 注册策划配置模块到配置管理器
     pub fn register_module(&self, module: Arc<dyn ConfigModule>) {
         self.config_manager.register_module(module);
     }
 
+    /// 启动期加载并校验全部 Luban 策划配置表
     pub async fn load(&self) -> Result<()> {
         self.config_manager.reload_all().await
     }
 
+    /// 热重载全部 Luban 策划配置表（校验失败自动回滚）
     pub async fn reload(&self) -> Result<()> {
         self.config_manager.reload_all().await
     }
 
+    /// 获取当前已加载的 Luban 全量配置表快照
     pub fn tables(&self) -> Option<Arc<cfg::Tables>> {
         self.config_manager.current_tables()
     }

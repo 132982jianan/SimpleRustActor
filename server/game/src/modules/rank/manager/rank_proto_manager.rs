@@ -16,6 +16,7 @@ impl RankProtoManager {
         rankStandings: Vec<RankStanding>,
         playerMetaMap: &HashMap<i64, RankPlayerMeta>,
     ) -> Vec<RankEntry> {
+        // 1. 遍历有序榜单结果并关联玩家展示元数据，生成 1 起始的 RankEntry 列表
         rankStandings
             .into_iter()
             .enumerate()
@@ -42,6 +43,7 @@ impl RankProtoManager {
         myRank: i32,
         myScore: i64,
     ) -> RankListResp {
+        // 1. 封装排行榜成功错误码、榜单条目及玩家自身名次与分值
         RankListResp {
             code: ErrorCode::ErrOk as i32,
             rank_type: rankType as i32,

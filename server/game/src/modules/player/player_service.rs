@@ -172,6 +172,7 @@ impl PlayerService {
         messageId: MsgId,
         bodyBytes: Vec<u8>,
     ) {
+        // 1. 透传已编码的协议号与载荷字节至目标 SessionActor 下发客户端
         self.session_service.post_session_actor_client_bytes(
             playerState.session_id,
             playerState.player.account_id.clone(),

@@ -22,11 +22,13 @@ pub struct GomokuSettleManager {
 }
 
 impl GomokuSettleManager {
+    /// 在 PlayerActor 邮箱内串行执行在线玩家五子棋终局结算、存盘并刷新排行榜
     pub async fn handle_online_settle(
         &self,
         playerActor: &mut PlayerActor,
         gomokuSettleAsk: GameGomokuSettleAsk,
     ) -> Result<GameGomokuSettleAnswer, String> {
+        // 1. 累加在线玩家豆子、积分与胜负和战绩，并解绑终局房间路由
         let Some(playerState) = playerActor.state_mut() else {
             return Ok(GameGomokuSettleAnswer {
                 ok: false,
@@ -49,6 +51,7 @@ impl GomokuSettleManager {
         playerState.matching = false;
         playerState.mark_dirty();
 
+        // 2. 立即落盘 MongoDB、同步 Redis 排行榜并推送最新资产给客户端
         self.player_service.flush_player(playerState).await;
         self.rank_service
             .sync_player_ranks(&playerState.player)
@@ -70,10 +73,12 @@ impl GomokuSettleManager {
         })
     }
 
+    /// 针对离线玩家直接原子更新 MongoDB 资产战绩并同步刷新 Redis 排行榜
     pub async fn settle_offline(
         &self,
         gomokuSettleAsk: &GameGomokuSettleAsk,
     ) -> GameGomokuSettleAnswer {
+        // 1. 从 MongoDB 加载离线玩家主档文档
         let Ok(Some(mut dbPlayer)) = Db::global()
             .db_player
             .find_by_id(gomokuSettleAsk.player_id)
@@ -86,6 +91,7 @@ impl GomokuSettleManager {
             };
         };
 
+        // 2. 累加豆子、积分与对局战绩后写回 MongoDB
         dbPlayer.beans = (dbPlayer.beans + gomokuSettleAsk.beans_delta).max(0);
         dbPlayer.score = (dbPlayer.score + gomokuSettleAsk.score_delta).max(0);
         match gomokuSettleAsk.outcome {
@@ -102,6 +108,7 @@ impl GomokuSettleManager {
             };
         }
 
+        // 3. 同步刷新 Redis 排行榜并返回结算后的最新资产
         self.rank_service.sync_player_ranks(&dbPlayer).await;
         info!(
             "离线五子棋终局结算完成: playerId={}, roomId={}, outcome={}, beans={}, score={}",

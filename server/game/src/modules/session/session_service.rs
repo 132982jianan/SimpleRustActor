@@ -100,6 +100,7 @@ impl SessionService {
         playerId: i64,
         message: &M,
     ) {
+        // 1. 序列化强类型客户端协议并投递至目标 SessionActor 下行推送队列
         self.post_session_actor_push(SessionPushAsk {
             session_id: sessionId,
             msg_id: M::MSG_ID as i32,
@@ -118,6 +119,7 @@ impl SessionService {
         messageId: MsgId,
         bodyBytes: Vec<u8>,
     ) {
+        // 1. 封装原始协议号与载荷字节并投递至目标 SessionActor 下行推送队列
         self.post_session_actor_push(SessionPushAsk {
             session_id: sessionId,
             msg_id: messageId as i32,

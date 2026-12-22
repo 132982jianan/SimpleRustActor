@@ -56,6 +56,7 @@ impl AccountManager {
         accountLoginAsk: AccountLoginAsk,
         spawning: bool,
     ) -> Result<AccountLoginAnswer, String> {
+        // 1. 若同节点 AccountActor 已存在，先执行旧连接互踢登出并提示客户端重登
         let accountId = accountActor.id().account_id.clone();
 
         if !spawning {
@@ -74,6 +75,7 @@ impl AccountManager {
             });
         }
 
+        // 2. 在 MongoDB 中尝试原子占位（gameNodeId 为空时置为本节点）；新账号则首次发号建档
         let selfGameNodeId = NodeContext::node_id().id();
         let physicalNowMillis = GameClock::system_millis();
         let loginDateTime = BsonDateTime::from_millis(physicalNowMillis);
@@ -117,6 +119,7 @@ impl AccountManager {
             }
         }
 
+        // 3. 占位失败说明账号在其他 Game 节点在线，触发跨服互踢或清理超时占位后拒绝本次登录
         let Some(mut dbAccount) = dbAccountOption else {
             self.kick_remote_or_clear_stale(&accountId, selfGameNodeId, physicalNowMillis)
                 .await;
@@ -128,7 +131,7 @@ impl AccountManager {
             });
         };
 
-        // 兼容历史未分配 playerId 的文档，确保账号始终绑定唯一 playerId
+        // 4. 校验并补齐缺失的 playerId，写入 AccountActor 状态并下发登录成功响应
         if dbAccount.player_id <= 0 {
             let allocatedPlayerId = self
                 .id_service
@@ -180,6 +183,7 @@ impl AccountManager {
         selfGameNodeId: i32,
         physicalNowMillis: i64,
     ) {
+        // 1. 查询当前账号在 MongoDB 中的节点占位信息，忽略已释放或属于本节点的占位
         let accountCollection = &Db::global().db_account;
         let Ok(Some(existingAccount)) = accountCollection.find_by_id(accountId.to_string()).await
         else {
@@ -192,6 +196,7 @@ impl AccountManager {
             return;
         }
 
+        // 2. 向原 Game 节点发起跨服互踢 RPC 调用
         let gameKickAccountAsk = GameKickAccountAsk {
             account_id: accountId.to_string(),
             reason: LogoutReason::LogoutOtherLogin as i32,
@@ -204,6 +209,7 @@ impl AccountManager {
         })
         .await;
 
+        // 3. 若原节点失联且占位超过 1 分钟，通过条件更新原子清理过期占位
         let kicked = kickAnswer.is_some();
         let lastLoginMillis = existingAccount
             .login_at
@@ -262,6 +268,7 @@ impl AccountManager {
         accountActor: &mut AccountActor,
         accountLogoutAsk: AccountLogoutAsk,
     ) -> Result<AccountLogoutAnswer, String> {
+        // 1. 校验断线会话是否为当前账号绑定的活跃会话
         let Some(accountState) = accountActor.state() else {
             accountActor.close();
             return Ok(AccountLogoutAnswer { ok: true });
@@ -269,6 +276,7 @@ impl AccountManager {
         if accountState.session_id != accountLogoutAsk.session_id {
             return Ok(AccountLogoutAnswer { ok: false });
         }
+        // 2. 解析登出原因并执行完整的账号与角色下线释放流程
         let logoutReason =
             LogoutReason::try_from(accountLogoutAsk.reason).unwrap_or(LogoutReason::LogoutNormal);
         self.perform_account_logout(accountActor, logoutReason, "连接断开", false)
@@ -284,6 +292,7 @@ impl AccountManager {
         message: &str,
         kickClient: bool,
     ) {
+        // 1. 若账号已登录角色，先同步等待 PlayerActor 完成保存与离线清理
         let Some(accountState) = accountActor.state_mut() else {
             accountActor.close();
             return;
@@ -303,6 +312,7 @@ impl AccountManager {
                 .await;
         }
 
+        // 2. 通过条件替换安全释放 MongoDB 中属于当前会话的节点占位
         let currentDbAccount = accountState.db_account.clone();
         let mut clearedAccount = currentDbAccount.clone();
         clearedAccount.game_node_id = None;
@@ -328,6 +338,7 @@ impl AccountManager {
             .replace_one_conditional(filterDocument, &clearedAccount)
             .await;
 
+        // 3. 按需通知 SessionActor 踢出客户端连接，最后关闭本 AccountActor
         if kickClient {
             self.session_service
                 .post_session_actor_kick(SessionKickAsk {
@@ -351,6 +362,7 @@ impl AccountManager {
         accountActor: &mut AccountActor,
         accountClientMessageAsk: AccountClientMsgAsk,
     ) -> Result<AccountClientMsgAnswer, String> {
+        // 1. 校验消息所属会话是否与当前账号绑定会话一致
         let Some(accountState) = accountActor.state() else {
             return Ok(AccountClientMsgAnswer { ok: false });
         };
@@ -360,6 +372,7 @@ impl AccountManager {
         let sessionId = accountState.session_id;
         let activePlayerId = accountState.player_id;
 
+        // 2. 优先匹配 Account 阶段协议处理器（区服列表、选服进入游戏）
         if let Some(accountHandler) = self
             .request_registry
             .get_account(accountClientMessageAsk.msg_id)
@@ -370,6 +383,7 @@ impl AccountManager {
             return Ok(AccountClientMsgAnswer { ok: true });
         }
 
+        // 3. 其余业务协议校验已进服状态后异步转发至对应 PlayerActor
         let Some(playerId) = activePlayerId else {
             warn!(
                 "玩家尚未进入 1 服，忽略消息: accountId={}, msgId={}",
@@ -396,6 +410,7 @@ impl AccountManager {
         accountActor: &mut AccountActor,
         accountHeartbeatAsk: AccountHeartbeatAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 校验当前账号绑定会话并在角色已在线时转发心跳至 PlayerActor
         if let Some(accountState) = accountActor.state() {
             if accountState.session_id == accountHeartbeatAsk.session_id {
                 if let Some(playerId) = accountState.player_id {
@@ -412,12 +427,14 @@ impl AccountManager {
         accountActor: &mut AccountActor,
         _sectorListRequest: SectorListReq,
     ) {
+        // 1. 查询默认 1 服区服信息与已有角色摘要
         let Some(accountState) = accountActor.state() else {
             return;
         };
         let sectorInfo = self
             .resolve_default_sector_info(&accountState.db_account)
             .await;
+        // 2. 组装区服列表响应并推送给当前会话客户端
         let sectorListResponse = self
             .account_proto_manager
             .build_sector_list_response(vec![sectorInfo]);
@@ -435,6 +452,7 @@ impl AccountManager {
         accountActor: &mut AccountActor,
         playerLoginRequest: PlayerLoginReq,
     ) {
+        // 1. 提取账号上下文并校验请求目标区服是否为合法默认区服
         let Some(accountState) = accountActor.state() else {
             return;
         };
@@ -458,6 +476,7 @@ impl AccountManager {
             return;
         }
 
+        // 2. 同步调用 PlayerActor 执行角色建档加载与上线初始化
         let playerLoginAnswer = self
             .player_service
             .call_player_actor_login(
@@ -471,6 +490,7 @@ impl AccountManager {
             )
             .await;
 
+        // 3. 登录成功则绑定 playerId，失败则回滚登出并向客户端返回繁忙错误
         if playerLoginAnswer.ok {
             if let Some(accountState) = accountActor.state_mut() {
                 accountState.player_id = Some(playerId);
@@ -499,6 +519,7 @@ impl AccountManager {
 
     /// 解析登录与选服响应中的默认 1 服信息（含已有角色昵称摘要）
     pub async fn resolve_default_sector_info(&self, dbAccount: &DbAccount) -> SectorInfo {
+        // 1. 若账号已分配 playerId，查询 MongoDB 确认是否已有角色及昵称
         let globalConfig = self.global_config.get();
         let mut hasRole = false;
         let mut roleNickname = String::new();
@@ -512,6 +533,7 @@ impl AccountManager {
                 roleNickname = existingPlayer.nickname;
             }
         }
+        // 2. 组装包含默认区服配置与角色摘要的 SectorInfo
         SectorInfo {
             sector_id: globalConfig.default_sector_id,
             sector_name: globalConfig.default_sector_name.clone(),
@@ -529,6 +551,7 @@ impl AccountManager {
         playerId: Option<i64>,
         message: &M,
     ) {
+        // 1. 通过 SessionService 将强类型客户端协议投递至目标 SessionActor
         self.session_service.post_session_actor_client_message(
             sessionId,
             accountId.to_string(),

@@ -22,11 +22,13 @@ pub struct GomokuPlayManager {
 }
 
 impl GomokuPlayManager {
+    /// 转发玩家五子棋落子请求至对应 Room 节点并将响应回传客户端
     pub async fn handle_move(
         &self,
         playerActor: &mut PlayerActor,
         gomokuMoveRequest: GomokuMoveReq,
     ) {
+        // 1. 校验玩家当前绑定了有效的五子棋房间与 Room 节点
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -38,6 +40,7 @@ impl GomokuPlayManager {
                 .post_to_client(playerState, &errorResponse);
             return;
         }
+        // 2. 转发落子请求至 Room 节点并将响应回传客户端
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
@@ -61,7 +64,9 @@ impl GomokuPlayManager {
             .post_to_client(playerState, &gomokuMoveResponse);
     }
 
+    /// 转发玩家认输请求至对应 Room 节点并将响应回传客户端
     pub async fn handle_resign(&self, playerActor: &mut PlayerActor) {
+        // 1. 校验玩家当前绑定了有效的五子棋房间与 Room 节点
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -73,6 +78,7 @@ impl GomokuPlayManager {
                 .post_to_client(playerState, &errorResponse);
             return;
         }
+        // 2. 转发认输请求至 Room 节点并将响应回传客户端
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
@@ -95,7 +101,9 @@ impl GomokuPlayManager {
             .post_to_client(playerState, &gomokuResignResponse);
     }
 
+    /// 转发玩家发起求和请求至对应 Room 节点并将响应回传客户端
     pub async fn handle_draw_offer(&self, playerActor: &mut PlayerActor) {
+        // 1. 校验玩家当前绑定了有效的五子棋房间与 Room 节点
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -107,6 +115,7 @@ impl GomokuPlayManager {
                 .post_to_client(playerState, &errorResponse);
             return;
         }
+        // 2. 转发发起求和请求至 Room 节点并将响应回传客户端
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
@@ -129,11 +138,13 @@ impl GomokuPlayManager {
             .post_to_client(playerState, &gomokuDrawOfferResponse);
     }
 
+    /// 转发玩家回应求和请求至对应 Room 节点并将响应回传客户端
     pub async fn handle_draw_respond(
         &self,
         playerActor: &mut PlayerActor,
         gomokuDrawRespondRequest: GomokuDrawRespondReq,
     ) {
+        // 1. 校验玩家当前绑定了有效的五子棋房间与 Room 节点
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -145,6 +156,7 @@ impl GomokuPlayManager {
                 .post_to_client(playerState, &errorResponse);
             return;
         }
+        // 2. 转发回应求和请求至 Room 节点并将响应回传客户端
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;

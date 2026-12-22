@@ -25,11 +25,13 @@ pub struct GomokuMatchManager {
 }
 
 impl GomokuMatchManager {
+    /// 处理玩家加入五子棋匹配队列，满两人时分配 Room 节点建房并通知双方
     pub async fn handle_join(
         &self,
         gomokuMatchActor: &mut GomokuMatchActor,
         centerJoinGomokuMatchAsk: CenterJoinGomokuMatchAsk,
     ) -> Result<CenterJoinGomokuMatchAnswer, String> {
+        // 1. 校验玩家摘要参数、重复入队及是否已在活跃对局房间
         let matchState = gomokuMatchActor.state_or_insert_with(Default::default);
         let Some(playerBrief) = centerJoinGomokuMatchAsk.brief else {
             return Ok(CenterJoinGomokuMatchAnswer {
@@ -58,6 +60,7 @@ impl GomokuMatchManager {
             }
         }
 
+        // 2. 将玩家加入等待队列，队列满 2 人时弹出配对双方
         let queueEntry = MatchQueueEntry {
             brief: playerBrief,
             game_node_id: centerJoinGomokuMatchAsk.game_node_id,
@@ -75,6 +78,7 @@ impl GomokuMatchManager {
                 .queued_player_ids
                 .remove(&secondEntry.brief.player_id);
 
+            // 3. 轮询选取 Room 节点并申请全局唯一房间 ID（失败则将首位玩家放回队列）
             let Some(roomNodeInfo) =
                 NacosServiceDiscovery::global().choose_round_robin(NodeKind::Room)
             else {
@@ -104,6 +108,7 @@ impl GomokuMatchManager {
                 }
             };
 
+            // 4. 随机分配黑白执子并调用 Room 节点建房（失败则回退队列）
             let firstIsBlack = rand::thread_rng().gen_bool(0.5);
             let (blackEntry, whiteEntry) = if firstIsBlack {
                 (firstEntry, secondEntry)
@@ -156,6 +161,7 @@ impl GomokuMatchManager {
                 });
             }
 
+            // 5. 登记房间路由并异步通知双方所属 Game 节点匹配成功
             self.gomoku_room_mgr_service
                 .call_gomoku_room_mgr_actor_register(
                     roomId,
@@ -209,15 +215,18 @@ impl GomokuMatchManager {
         })
     }
 
+    /// 处理玩家取消五子棋匹配，从等待队列中移除指定玩家
     pub async fn handle_cancel(
         &self,
         gomokuMatchActor: &mut GomokuMatchActor,
         centerCancelGomokuMatchAsk: CenterCancelGomokuMatchAsk,
     ) -> Result<CenterCancelGomokuMatchAnswer, String> {
+        // 1. 从排队集合与队列中移除目标玩家
         let matchState = gomokuMatchActor.state_or_insert_with(Default::default);
         let removed = matchState
             .queued_player_ids
             .remove(&centerCancelGomokuMatchAsk.player_id);
+        // 2. 根据移除结果返回取消成功或未在队列错误码
         if removed {
             matchState
                 .queue

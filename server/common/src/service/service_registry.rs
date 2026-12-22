@@ -22,6 +22,7 @@ impl ServiceRegistry {
         }
     }
 
+    /// 获取全局单例服务注册表实例
     pub fn global() -> &'static Self {
         &GLOBAL_REGISTRY
     }
@@ -56,17 +57,20 @@ impl ServiceRegistry {
             .unwrap_or_else(|| panic!("未找到已注册服务单例: {}", std::any::type_name::<T>()))
     }
 
+    /// 按类型尝试获取已注册的服务单例，未注册时返回 None
     pub fn try_get<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
         let entry = self.singletons.get(&TypeId::of::<T>())?;
         entry.value().clone().downcast::<T>().ok()
     }
 
+    /// 返回按初始化优先级排序的全部生命周期服务列表
     pub fn ordered_services(&self) -> Vec<Arc<dyn Service>> {
         let mut serviceList = self.services.read().unwrap().clone();
         serviceList.sort_by_key(|service| service.order());
         serviceList
     }
 
+    /// 返回已注册的全部 Actor 消息处理器列表
     pub fn actor_handlers(&self) -> Vec<Arc<dyn ActorHandler>> {
         self.actor_handlers.read().unwrap().clone()
     }

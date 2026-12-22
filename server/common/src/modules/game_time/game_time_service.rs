@@ -14,10 +14,12 @@ pub struct GameTimeService {
 }
 
 impl GameTimeService {
+    /// 从 Redis 恢复并应用集群逻辑时钟偏移量
     pub async fn load_offset(&self) -> Result<i64> {
         self.game_time_offset_manager.load_offset_from_redis().await
     }
 
+    /// 将指定的逻辑时钟偏移量应用到当前节点的本地时钟
     pub fn apply_local_offset(&self, offsetMillis: i64, forceReset: bool) -> Result<i64, String> {
         GameClock::global().apply_offset(offsetMillis, forceReset)
     }

@@ -50,6 +50,7 @@ impl GomokuRoomMgrService {
         roomNodeId: i32,
         playerIds: Vec<i64>,
     ) -> bool {
+        // 1. 构造房间路由登记消息并投递至 GomokuRoomMgrActor，返回是否登记成功
         self.actor_manager
             .call_proto::<GomokuRoomMgrActorId, GomokuRoomMgrActorState, _, GomokuRoomMgrRegisterAnswer>(
                 GomokuRoomMgrActorId,
@@ -94,6 +95,7 @@ impl GomokuRoomMgrService {
             .unwrap_or(false)
     }
 
+    /// 清理指定截止时间前已过期的五子棋棋谱记录
     pub async fn clean_expired_replays(&self, cutoffMillis: i64) -> Result<u64> {
         self.gomoku_room_mgr_manager
             .clean_expired_replays(cutoffMillis)

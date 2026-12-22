@@ -65,6 +65,7 @@ impl PlayerManager {
         playerLoginAsk: PlayerLoginAsk,
         spawning: bool,
     ) -> Result<ActorAnswer, String> {
+        // 1. 加载或首次创建玩家主档并初始化 PlayerActor 内存状态（已在线则仅更新会话绑定）
         let playerId = playerActor.id().player_id;
         let nowMillis = GameClock::global().now_millis();
         let currentDayKey = GameClock::global().day_key();
@@ -133,6 +134,7 @@ impl PlayerManager {
             return Ok(ActorAnswer { ok: false });
         };
 
+        // 2. 更新 Redis 在线索引、刷新双榜并向 Center 上报上线以查询未结束对局房间
         let selfGameNodeId = NodeContext::node_id().id();
         let _ = RedisManager::global()
             .hset(
@@ -176,6 +178,7 @@ impl PlayerManager {
             playerState.mark_dirty();
         }
 
+        // 3. 下发登录响应并依次发布登录三阶段领域事件同步外围模块数据
         let playerBrief = playerState.player.to_brief(true);
         self.player_service.post_to_client(
             playerState,
@@ -220,6 +223,7 @@ impl PlayerManager {
             )
             .await;
 
+        // 4. 推送登录完成通知；若玩家仍在对局中则自动向 Room 节点发起重连恢复快照
         self.player_service.post_to_client(
             playerState,
             &PlayerLoginFinishPush {
@@ -268,6 +272,7 @@ impl PlayerManager {
         playerActor: &mut PlayerActor,
         playerClientMessageAsk: PlayerClientMsgAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 校验消息所属会话是否与当前在线玩家绑定的会话一致
         let Some(playerState) = playerActor.state() else {
             return Ok(ActorAnswer { ok: false });
         };
@@ -275,6 +280,7 @@ impl PlayerManager {
             return Ok(ActorAnswer { ok: false });
         }
 
+        // 2. 按协议号查找并分发至对应的 Player 阶段处理器
         if let Some(playerHandler) = self
             .request_registry
             .get_player(playerClientMessageAsk.msg_id)
@@ -298,6 +304,7 @@ impl PlayerManager {
         playerActor: &mut PlayerActor,
         gamePushPlayerAsk: GamePushPlayerAsk,
     ) -> Result<GamePushPlayerAnswer, String> {
+        // 1. 校验玩家状态与目标协议号，并将下行字节透传给当前绑定会话
         let Some(playerState) = playerActor.state() else {
             return Ok(GamePushPlayerAnswer { ok: false });
         };
@@ -330,6 +337,7 @@ impl PlayerManager {
     }
 
     async fn check_day_change(&self, playerActor: &mut PlayerActor) {
+        // 1. 比对当前逻辑业务日与上次同步日期，未跨日则跳过
         let Some(playerState) = playerActor.state_mut() else {
             return;
         };
@@ -337,6 +345,7 @@ impl PlayerManager {
         if playerState.player.last_module_sync_day == currentDayKey {
             return;
         }
+        // 2. 更新同步日期并向客户端推送跨日通知与最新商城货架
         playerState.player.last_module_sync_day = currentDayKey;
         playerState.mark_dirty();
 
@@ -356,6 +365,7 @@ impl PlayerManager {
         playerActor: &mut PlayerActor,
         _playerSaveProfileAsk: PlayerSaveProfileAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 校验脏标记，未发生数据变更则跳过存盘，否则落盘写入 MongoDB
         let Some(playerState) = playerActor.state_mut() else {
             return Ok(ActorAnswer { ok: false });
         };
@@ -372,6 +382,7 @@ impl PlayerManager {
         playerActor: &mut PlayerActor,
         playerLogoutAsk: PlayerLogoutAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 校验登出会话归属并同步通知 Center 玩家离线，若移出匹配队列则全额退还入场豆
         let Some(playerState) = playerActor.state_mut() else {
             playerActor.close();
             return Ok(ActorAnswer { ok: true });
@@ -410,6 +421,7 @@ impl PlayerManager {
             );
         }
 
+        // 2. 若玩家正处于对局中，异步通知对应 Room 节点标记离线
         let activeRoomId = playerState.room_id;
         let activeRoomNodeId = playerState.room_node_id;
         if activeRoomId > 0 && activeRoomNodeId > 0 {
@@ -423,6 +435,7 @@ impl PlayerManager {
             });
         }
 
+        // 3. 强制落盘玩家主档、清理 Redis 在线索引并关闭 PlayerActor
         self.flush_player(playerState).await;
 
         let _ = RedisManager::global()
@@ -434,6 +447,7 @@ impl PlayerManager {
         Ok(ActorAnswer { ok: true })
     }
 
+    /// 更新玩家主档时间戳并将内存状态持久化写入 MongoDB，成功后清除脏标记
     pub async fn flush_player(&self, playerState: &mut PlayerActorState) {
         playerState.player.updated_at = BsonDateTime::from_millis(GameClock::global().now_millis());
         if let Err(saveError) = Db::global().db_player.replace(&playerState.player).await {

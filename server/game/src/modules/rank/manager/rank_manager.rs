@@ -27,7 +27,9 @@ pub struct RankManager {
 }
 
 impl RankManager {
+    /// 同步刷新玩家的排行榜展示元数据及积分榜、豆子榜 Redis ZSet 分值
     pub async fn sync_player_ranks(&self, dbPlayer: &DbPlayer) {
+        // 1. 刷新 Redis 中玩家的昵称与头像展示元数据快照
         let playerMeta = RankPlayerMeta {
             player_id: dbPlayer.player_id,
             nickname: dbPlayer.nickname.clone(),
@@ -37,6 +39,7 @@ impl RankManager {
         if let Err(error) = self.rank_redis_manager.update_player_meta(&playerMeta).await {
             warn!("刷新排行榜玩家元数据失败: {:?}", error);
         }
+        // 2. 分别更新积分榜与豆子榜对应的 Redis ZSet 分值
         if let Some(scoreRankConfig) = self.rank_config.get_by_rank_type(RankType::RankScore) {
             if let Err(error) = self
                 .rank_redis_manager
@@ -61,11 +64,13 @@ impl RankManager {
         }
     }
 
+    /// 处理客户端排行榜查询请求，聚合榜单数据与自身名次后下发响应
     pub async fn handle_rank_list(
         &self,
         playerActor: &mut PlayerActor,
         rankListRequest: RankListReq,
     ) {
+        // 1. 解析目标榜单类型、读取配置并计算合法的 TopN 查询上限
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -89,6 +94,7 @@ impl RankManager {
             rankListRequest.top_n.min(rankConfig.max_limit)
         } as usize;
 
+        // 2. 从 Redis 拉取榜单 TopN 排名条目并批量补全玩家展示元数据
         let rankStandings = match self
             .rank_redis_manager
             .get_top_rank(&rankConfig.redis_key, entryLimit)
@@ -116,6 +122,7 @@ impl RankManager {
             .await
             .unwrap_or_default();
 
+        // 3. 查询玩家自身名次与分值，组装排行榜响应并下发客户端
         let rankEntries = self
             .rank_proto_manager
             .build_rank_entries(rankStandings, &playerMetaMap);

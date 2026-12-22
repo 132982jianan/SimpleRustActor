@@ -27,10 +27,12 @@ pub struct CenterRpcImpl {
 
 #[tonic::async_trait]
 impl CenterRpcService for CenterRpcImpl {
+    /// 处理玩家上线通知，查询并返回玩家当前所在的五子棋房间路由
     async fn player_online(
         &self,
         grpcRequest: Request<CenterPlayerOnlineAsk>,
     ) -> Result<Response<CenterPlayerOnlineAnswer>, Status> {
+        // 1. 提取上线玩家 ID 并向房间总控查询当前活跃房间路由
         let playerOnlineAsk = grpcRequest.into_inner();
         let playerId = playerOnlineAsk
             .brief
@@ -40,6 +42,7 @@ impl CenterRpcService for CenterRpcImpl {
             .gomoku_room_mgr_service
             .call_gomoku_room_mgr_actor_query_player(playerId)
             .await;
+        // 2. 组装玩家是否在房及房间路由应答
         Ok(Response::new(match roomRouteOption {
             Some(roomRouteAnswer) => CenterPlayerOnlineAnswer {
                 in_room: roomRouteAnswer.in_room,
@@ -50,10 +53,12 @@ impl CenterRpcService for CenterRpcImpl {
         }))
     }
 
+    /// 处理玩家离线通知，移出匹配队列并异步通知所在五子棋房间
     async fn player_offline(
         &self,
         grpcRequest: Request<CenterPlayerOfflineAsk>,
     ) -> Result<Response<CenterPlayerOfflineAnswer>, Status> {
+        // 1. 取消玩家可能存在的五子棋匹配排队
         let playerOfflineAsk = grpcRequest.into_inner();
         let removedFromGomokuMatch = self
             .gomoku_match_service
@@ -62,6 +67,7 @@ impl CenterRpcService for CenterRpcImpl {
             .map(|cancelAnswer| cancelAnswer.removed)
             .unwrap_or(false);
 
+        // 2. 若玩家正处于活跃房间，异步通知对应 Room 节点标记离线
         if let Some(roomRouteAnswer) = self
             .gomoku_room_mgr_service
             .call_gomoku_room_mgr_actor_query_player(playerOfflineAsk.player_id)
@@ -83,12 +89,14 @@ impl CenterRpcService for CenterRpcImpl {
             }
         }
 
+        // 3. 返回离线处理结果与是否从匹配队列移出标志
         Ok(Response::new(CenterPlayerOfflineAnswer {
             ok: true,
             removed_from_gomoku_match: removedFromGomokuMatch,
         }))
     }
 
+    /// 同步更新玩家基础摘要信息（当前为兼容空实现）
     async fn update_player_brief(
         &self,
         _grpcRequest: Request<CenterUpdateBriefAsk>,
@@ -96,10 +104,12 @@ impl CenterRpcService for CenterRpcImpl {
         Ok(Response::new(CenterUpdateBriefAnswer { ok: true }))
     }
 
+    /// 受理玩家加入五子棋匹配队列的 RPC 请求
     async fn join_gomoku_match(
         &self,
         grpcRequest: Request<CenterJoinGomokuMatchAsk>,
     ) -> Result<Response<CenterJoinGomokuMatchAnswer>, Status> {
+        // 1. 转发加入匹配请求至 GomokuMatchService 并兜底服务繁忙响应
         let joinMatchAnswer = self
             .gomoku_match_service
             .call_gomoku_match_actor_join(grpcRequest.into_inner())
@@ -111,10 +121,12 @@ impl CenterRpcService for CenterRpcImpl {
         Ok(Response::new(joinMatchAnswer))
     }
 
+    /// 受理玩家取消五子棋匹配的 RPC 请求
     async fn cancel_gomoku_match(
         &self,
         grpcRequest: Request<CenterCancelGomokuMatchAsk>,
     ) -> Result<Response<CenterCancelGomokuMatchAnswer>, Status> {
+        // 1. 提取玩家 ID 并调用 GomokuMatchService 取消匹配，兜底异常响应
         let cancelMatchAsk = grpcRequest.into_inner();
         let cancelMatchAnswer = self
             .gomoku_match_service
@@ -127,6 +139,7 @@ impl CenterRpcService for CenterRpcImpl {
         Ok(Response::new(cancelMatchAnswer))
     }
 
+    /// 受理五子棋房间终局上报并清理房间路由
     async fn gomoku_room_finished(
         &self,
         grpcRequest: Request<CenterGomokuRoomFinishedAsk>,
@@ -140,10 +153,12 @@ impl CenterRpcService for CenterRpcImpl {
         }))
     }
 
+    /// 受理手动触发清理过期五子棋棋谱的 RPC 请求
     async fn clean_expired_gomoku_replays(
         &self,
         grpcRequest: Request<CenterCleanExpiredGomokuReplaysAsk>,
     ) -> Result<Response<CenterCleanExpiredGomokuReplaysAnswer>, Status> {
+        // 1. 调用 GomokuRoomMgrService 清理过期棋谱并转换 RPC 响应或错误状态
         let cleanReplaysAsk = grpcRequest.into_inner();
         match self
             .gomoku_room_mgr_service

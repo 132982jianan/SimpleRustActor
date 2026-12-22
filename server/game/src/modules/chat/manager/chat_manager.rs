@@ -26,6 +26,7 @@ impl ChatManager {
         playerActor: &mut PlayerActor,
         chatHistoryRequest: ChatHistoryReq,
     ) {
+        // 1. 校验聊天频道类型及玩家当前是否处于活跃五子棋房间
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -50,6 +51,7 @@ impl ChatManager {
             return;
         }
 
+        // 2. 远程调用所在 Room 节点拉取房间聊天历史，失败时返回不在房间兜底响应
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
@@ -72,6 +74,7 @@ impl ChatManager {
                 )
             });
 
+        // 3. 将房间聊天历史响应下发给玩家客户端
         self.player_service
             .post_to_client(playerState, &chatHistoryResponse);
     }
@@ -82,6 +85,7 @@ impl ChatManager {
         playerActor: &mut PlayerActor,
         chatSendRequest: ChatSendReq,
     ) {
+        // 1. 校验聊天频道类型及玩家当前是否处于活跃五子棋房间
         let Some(playerState) = playerActor.state() else {
             return;
         };
@@ -102,6 +106,7 @@ impl ChatManager {
             return;
         }
 
+        // 2. 转发聊天发送请求至所在 Room 节点，失败时返回不在房间兜底响应
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
@@ -122,6 +127,7 @@ impl ChatManager {
                     .build_chat_send_resp(ErrorCode::ChatNotInRoom)
             });
 
+        // 3. 将聊天发送结果响应下发给玩家客户端
         self.player_service
             .post_to_client(playerState, &chatSendResponse);
     }

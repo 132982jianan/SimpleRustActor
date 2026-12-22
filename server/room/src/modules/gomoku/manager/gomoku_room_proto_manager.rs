@@ -93,6 +93,7 @@ impl GomokuRoomProtoManager {
         reason: GomokuGameOverReason,
         settleDetails: Vec<GomokuSettleDetail>,
     ) -> GomokuGameOverPush {
+        // 1. 组装胜负归属、终局原因与双方结算明细为终局广播协议
         GomokuGameOverPush {
             room_id: roomId,
             winner_color: winnerColor as i32,

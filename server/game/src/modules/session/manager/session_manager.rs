@@ -34,6 +34,7 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         accountLoginRequest: AccountLoginReq,
     ) {
+        // 1. 校验登录名长度、登录类型及当前会话是否已重复登录
         let Some(sessionState) = sessionActor.state() else {
             return;
         };
@@ -63,6 +64,7 @@ impl SessionManager {
             return;
         }
 
+        // 2. 同步调用 AccountActor 执行账号原子占位与跨服互踢校验
         let accountLoginAnswer = self
             .account_service
             .call_account_actor_login(AccountLoginAsk {
@@ -72,6 +74,7 @@ impl SessionManager {
             })
             .await;
 
+        // 3. 登录失败下发错误推送，成功则将 accountId 绑定至当前会话状态
         if !accountLoginAnswer.ok {
             let errorCode = match ErrorCode::try_from(accountLoginAnswer.error_code) {
                 Ok(ErrorCode::ErrOk) | Err(_) => ErrorCode::ErrUnknown,
@@ -101,12 +104,14 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         _heartBeatRequest: HeartBeatReq,
     ) {
+        // 1. 立即回发当前逻辑时间戳心跳响应给客户端
         let Some(sessionState) = sessionActor.state() else {
             return;
         };
         sessionState.write_client_message(&HeartBeatResp {
             server_time: GameClock::global().now_millis(),
         });
+        // 2. 若会话已绑定账号，异步转发心跳至 AccountActor 驱动跨天检查
         if let Some(accountId) = sessionState.account_id.clone() {
             self.account_service
                 .post_account_actor_heartbeat(accountId, sessionState.session_id);
@@ -131,6 +136,7 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         sessionClientMessageAsk: SessionClientMsgAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 优先匹配 Session 阶段协议处理器（心跳与账号登录）
         if let Some(sessionHandler) = self
             .request_registry
             .get_session(sessionClientMessageAsk.msg_id)
@@ -148,6 +154,7 @@ impl SessionManager {
             return Ok(ActorAnswer { ok: true });
         }
 
+        // 2. 校验当前会话已完成账号登录，未登录则拒绝并推送提示
         let Some(sessionState) = sessionActor.state() else {
             return Ok(ActorAnswer { ok: false });
         };
@@ -161,6 +168,7 @@ impl SessionManager {
             return Ok(ActorAnswer { ok: true });
         };
 
+        // 3. 将业务消息异步转发至已绑定的 AccountActor 继续路由
         self.account_service
             .post_account_actor_client_msg(AccountClientMsgAsk {
                 account_id: accountId,
@@ -177,6 +185,7 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         sessionPushAsk: SessionPushAsk,
     ) -> Result<SessionPushAnswer, String> {
+        // 1. 同步更新会话上的账号与角色标识元数据
         let Some(sessionState) = sessionActor.state_mut() else {
             return Ok(SessionPushAnswer { ok: false });
         };
@@ -186,6 +195,7 @@ impl SessionManager {
         if sessionPushAsk.player_id > 0 {
             sessionState.player_id = Some(sessionPushAsk.player_id);
         }
+        // 2. 校验协议号并将下行字节写出到 WebSocket 连接
         let Ok(messageId) = MsgId::try_from(sessionPushAsk.msg_id) else {
             return Ok(SessionPushAnswer { ok: false });
         };
@@ -225,6 +235,7 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         sessionDisconnectedAsk: SessionDisconnectedAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 提取会话登录与被踢标记，非被踢且已登录时同步通知 AccountActor 释放占位
         let sessionInfo = sessionActor.state().map(|sessionState| {
             (
                 sessionState.session_id,
@@ -257,6 +268,7 @@ impl SessionManager {
                 sessionId, accountId, isKicked
             );
         }
+        // 2. 关闭当前 SessionActor 并结束会话生命周期
         sessionActor.close();
         Ok(ActorAnswer { ok: true })
     }
@@ -267,6 +279,7 @@ impl SessionManager {
         sessionActor: &mut SessionActor,
         sessionShutdownAsk: SessionShutdownAsk,
     ) -> Result<ActorAnswer, String> {
+        // 1. 规范化停服提示文案并调用统一踢出流程断开客户端连接
         let shutdownMessage = if sessionShutdownAsk.reason.trim().is_empty() {
             "服务器正在关闭维护".to_string()
         } else {
@@ -287,6 +300,7 @@ impl SessionManager {
         logoutReason: LogoutReason,
         message: String,
     ) {
+        // 1. 标记已踢出、推送登出原因并关闭底层 WebSocket 传输
         if let Some(sessionState) = sessionActor.state_mut() {
             sessionState.kicked = true;
             sessionState.write_client_message(&AccountLogoutPush {
@@ -295,6 +309,7 @@ impl SessionManager {
             });
             sessionState.close_transport(message);
         }
+        // 2. 关闭当前 SessionActor
         sessionActor.close();
     }
 

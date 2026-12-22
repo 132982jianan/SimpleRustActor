@@ -11,6 +11,7 @@ const TIME_LOCK_SUFFIX: &str = "game_time_update";
 pub struct GameTimeOffsetManager;
 
 impl GameTimeOffsetManager {
+    /// 从 Redis 加载持久化的逻辑时钟偏移量并应用到本地时钟
     pub async fn load_offset_from_redis(&self) -> Result<i64> {
         let redisManager = RedisManager::global();
         let storedValue = redisManager
@@ -25,16 +26,19 @@ impl GameTimeOffsetManager {
         Ok(offsetMillis)
     }
 
+    /// 尝试获取分布式调时互斥锁（TTL 10 秒）
     pub async fn try_acquire_update_lock(&self) -> Result<bool> {
         let lockKey = format!("{}{}", RedisKey::Lock.key(), TIME_LOCK_SUFFIX);
         RedisManager::global().set_nx_ex(&lockKey, "1", 10).await
     }
 
+    /// 释放分布式调时互斥锁
     pub async fn release_update_lock(&self) {
         let lockKey = format!("{}{}", RedisKey::Lock.key(), TIME_LOCK_SUFFIX);
         let _ = RedisManager::global().del(&lockKey).await;
     }
 
+    /// 将新的非负逻辑时钟偏移量持久化写入 Redis
     pub async fn save_offset_to_redis(&self, offsetMillis: i64) -> Result<()> {
         if offsetMillis < 0 {
             return Err(anyhow!("偏移量不能为负数"));

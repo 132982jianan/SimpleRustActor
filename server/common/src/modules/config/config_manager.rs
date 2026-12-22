@@ -27,15 +27,18 @@ impl ConfigManager {
         }
     }
 
+    /// 注册参与 Luban 配置校验与热切换的配置模块
     pub fn register_module(&self, configModule: Arc<dyn ConfigModule>) {
         self.modules.write().unwrap().push(configModule);
     }
 
+    /// 获取当前已生效的 Luban 全量配置表只读快照
     pub fn current_tables(&self) -> Option<Arc<cfg::Tables>> {
         self.current.load().as_ref().clone()
     }
 
     fn resolve_json_str(fileStem: &str) -> Result<String> {
+        // 1. 依次尝试从外部部署目录读取 Luban JSON 配置表文件
         let fileName = format!("{fileStem}.json");
         let candidatePaths = [
             PathBuf::from(format!("../config/json/{fileName}")),
@@ -49,6 +52,7 @@ impl ConfigManager {
                 }
             }
         }
+        // 2. 外部文件不存在时回退至编译期内置的默认 JSON 文本
         match fileStem {
             "tbglobalconfig" => Ok(BUILTIN_GLOBAL_JSON.to_string()),
             "tbshopconfig" => Ok(BUILTIN_SHOP_JSON.to_string()),
@@ -59,6 +63,7 @@ impl ConfigManager {
 
     /// 原子加载并热更新全部策划配置（任何表解析或模块校验失败均保留旧快照不变）
     pub async fn reload_all(&self) -> Result<()> {
+        // 1. 加重载互斥锁并读取解析全部 Luban JSON 构建新 Tables
         let _reloadGuard = self.reload_lock.lock().await;
         let loadedTables = cfg::Tables::new(|tableName| {
             let jsonText = Self::resolve_json_str(tableName)
@@ -70,14 +75,14 @@ impl ConfigManager {
         .map_err(|buildError| anyhow!("构建 Luban Tables 失败: {buildError}"))?;
 
         let registeredModules = self.modules.read().unwrap().clone();
-        // 第一阶段：全部校验，任一失败即中止回滚
+        // 2. 第一阶段全量校验各注册配置模块，任一失败即中止回滚
         for configModule in &registeredModules {
             configModule.validate(&loadedTables).map_err(|validateError| {
                 anyhow!("配置模块 {} 校验失败: {validateError}", configModule.name())
             })?;
         }
 
-        // 第二阶段：原子切换各模块无锁快照
+        // 3. 第二阶段原子切换各模块快照并更新全局当前 Tables 引用
         let sharedTables = Arc::new(loadedTables);
         for configModule in &registeredModules {
             configModule.apply(&sharedTables);

@@ -57,6 +57,7 @@ pub struct ActorBinder<Id: ActorId, S: ActorState> {
 }
 
 impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
+    /// 注册仅创建新 Actor 的消息处理器
     pub fn proto_spawn<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
@@ -66,6 +67,7 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
             + Sync
             + 'static,
     {
+        // 1. 向 ActorGroup 注册仅允许创建新实例的消息处理器
         self.group
             .register_handler::<Ask, Answer, _>(true, false, move |actorContext, askMessage, _| {
                 handlerFunction(actorContext, askMessage)
@@ -73,6 +75,7 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
         self
     }
 
+    /// 注册仅发往已存在 Actor 的消息处理器
     pub fn proto_request<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
@@ -82,6 +85,7 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
             + Sync
             + 'static,
     {
+        // 1. 向 ActorGroup 注册仅发往已存在实例的消息处理器
         self.group
             .register_handler::<Ask, Answer, _>(false, true, move |actorContext, askMessage, _| {
                 handlerFunction(actorContext, askMessage)
@@ -89,6 +93,7 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
         self
     }
 
+    /// 注册不存在则创建、已存在则复用的消息处理器
     pub fn proto_request_spawn<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
@@ -192,6 +197,7 @@ impl ActorManager {
         Ask: Message + Default + 'static,
         Answer: Message + Default + 'static,
     {
+        // 1. 定位目标 ActorGroup 并执行无初始状态的同步等待式调用
         self.group::<Id, S>()
             .call_proto(actorId, askMessage, None)
             .await
@@ -210,6 +216,7 @@ impl ActorManager {
         Ask: Message + Default + 'static,
         Answer: Message + Default + 'static,
     {
+        // 1. 定位目标 ActorGroup 并携带初始状态执行同步等待式创建调用
         self.group::<Id, S>()
             .call_proto(actorId, askMessage, Some(initialState))
             .await
@@ -260,6 +267,7 @@ impl ActorManager {
         self.group::<Id, S>().finalize_proto(askMessage).await;
     }
 
+    /// 返回指定 Actor 组当前活跃的 Actor 数量
     pub fn active_count<Id: ActorId, S: ActorState>(&self) -> usize {
         self.group::<Id, S>().active_count()
     }

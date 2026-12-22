@@ -32,6 +32,7 @@ impl AccountService {
         &self,
         accountLoginAsk: AccountLoginAsk,
     ) -> AccountLoginAnswer {
+        // 1. 构造 AccountActorId 并同步调用登录占位，超时或不可用时返回繁忙兜底
         let accountActorId = AccountActorId::new(accountLoginAsk.account_id.clone());
         self.actor_manager
             .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLoginAsk)
