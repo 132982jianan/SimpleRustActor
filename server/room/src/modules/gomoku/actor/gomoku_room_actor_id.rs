@@ -1,14 +1,28 @@
 use common::actor::ActorId;
 use std::fmt;
 
-/// 五子棋房间 Actor 标识（room_id）
+/*
+ 功能：GomokuRoomActor 唯一标识数据模型。
+ */
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct GomokuRoomActorId(pub i64);
+pub struct GomokuRoomActorId {
+    pub room_id: i64,
+}
 
-impl fmt::Display for GomokuRoomActorId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.0)
+impl GomokuRoomActorId {
+    pub fn new(roomId: i64) -> Self {
+        Self { room_id: roomId }
     }
 }
 
-impl ActorId for GomokuRoomActorId {}
+impl fmt::Display for GomokuRoomActorId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "GomokuRoomActor({})", self.room_id)
+    }
+}
+
+impl ActorId for GomokuRoomActorId {
+    fn actor_type_name() -> &'static str {
+        "GomokuRoomActor"
+    }
+}

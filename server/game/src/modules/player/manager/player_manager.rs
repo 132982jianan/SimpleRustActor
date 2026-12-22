@@ -65,7 +65,7 @@ impl PlayerManager {
         playerLoginAsk: PlayerLoginAsk,
         spawning: bool,
     ) -> Result<ActorAnswer, String> {
-        let playerId = playerActor.id().0;
+        let playerId = playerActor.id().player_id;
         let nowMillis = GameClock::global().now_millis();
         let currentDayKey = GameClock::global().day_key();
         let globalConfig = self.global_config.get();
@@ -286,7 +286,7 @@ impl PlayerManager {
         }
         warn!(
             "PlayerActor 收到未注册的客户端消息: playerId={}, msgId={}",
-            playerActor.id().0,
+            playerActor.id().player_id,
             playerClientMessageAsk.msg_id
         );
         Ok(ActorAnswer { ok: false })

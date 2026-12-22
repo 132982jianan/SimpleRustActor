@@ -29,7 +29,7 @@ impl AccountService {
         &self,
         accountLoginAsk: AccountLoginAsk,
     ) -> AccountLoginAnswer {
-        let accountActorId = AccountActorId(accountLoginAsk.account_id.clone());
+        let accountActorId = AccountActorId::new(accountLoginAsk.account_id.clone());
         ActorManager::global()
             .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLoginAsk)
             .await
@@ -45,7 +45,7 @@ impl AccountService {
         &self,
         accountLogoutAsk: AccountLogoutAsk,
     ) -> AccountLogoutAnswer {
-        let accountActorId = AccountActorId(accountLogoutAsk.account_id.clone());
+        let accountActorId = AccountActorId::new(accountLogoutAsk.account_id.clone());
         ActorManager::global()
             .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLogoutAsk)
             .await
@@ -57,7 +57,7 @@ impl AccountService {
         &self,
         gameKickAccountAsk: GameKickAccountAsk,
     ) -> GameKickAccountAnswer {
-        let accountActorId = AccountActorId(gameKickAccountAsk.account_id.clone());
+        let accountActorId = AccountActorId::new(gameKickAccountAsk.account_id.clone());
         ActorManager::global()
             .call_proto::<AccountActorId, AccountActorState, _, _>(
                 accountActorId,
@@ -83,7 +83,7 @@ impl AccountService {
         &self,
         accountClientMessageAsk: AccountClientMsgAsk,
     ) -> AccountClientMsgAnswer {
-        let accountActorId = AccountActorId(accountClientMessageAsk.account_id.clone());
+        let accountActorId = AccountActorId::new(accountClientMessageAsk.account_id.clone());
         ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
             accountActorId,
             accountClientMessageAsk,
@@ -94,7 +94,7 @@ impl AccountService {
     /// 收到已登录会话的心跳时，异步投递至对应 AccountActor 转发给在线 PlayerActor
     pub fn post_account_actor_heartbeat(&self, accountId: String, sessionId: i64) {
         ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
-            AccountActorId(accountId),
+            AccountActorId::new(accountId),
             AccountHeartbeatAsk {
                 session_id: sessionId,
             },

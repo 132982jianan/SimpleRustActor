@@ -122,12 +122,7 @@ impl<Id: ActorId, S: ActorState> ActorGroup<Id, S> {
     }
 
     fn actor_origin(actorId: &Id) -> String {
-        format!(
-            "{}.{}({})",
-            NodeContext::process_name(),
-            Id::actor_type_name(),
-            actorId
-        )
+        format!("{}.{}", NodeContext::process_name(), actorId)
     }
 
     fn dispatch_envelope(

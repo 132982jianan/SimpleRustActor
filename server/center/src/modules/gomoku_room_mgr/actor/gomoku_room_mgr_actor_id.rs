@@ -1,14 +1,20 @@
 use common::actor::ActorId;
 use std::fmt;
 
-/// 五子棋房间路由管理单例 Actor 标识
+/*
+ 功能：全局唯一 GomokuRoomMgrActor 标识。
+ */
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct GomokuRoomMgrActorId;
 
 impl fmt::Display for GomokuRoomMgrActorId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("singleton")
+        formatter.write_str("GomokuRoomMgrActor")
     }
 }
 
-impl ActorId for GomokuRoomMgrActorId {}
+impl ActorId for GomokuRoomMgrActorId {
+    fn actor_type_name() -> &'static str {
+        "GomokuRoomMgrActor"
+    }
+}

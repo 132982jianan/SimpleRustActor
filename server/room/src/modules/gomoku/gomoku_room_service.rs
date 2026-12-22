@@ -25,7 +25,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomCreateAsk: GomokuRoomCreateAsk,
     ) -> Option<GomokuRoomCreateAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomCreateAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomCreateAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -39,7 +39,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomPlayerReconnectAsk: GomokuRoomPlayerReconnectAsk,
     ) -> Option<GomokuRoomPlayerReconnectAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomPlayerReconnectAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomPlayerReconnectAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -53,7 +53,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomPlayerOfflineAsk: GomokuRoomPlayerOfflineAsk,
     ) -> Option<GomokuRoomPlayerOfflineAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomPlayerOfflineAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomPlayerOfflineAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -67,7 +67,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomMoveAsk: GomokuRoomMoveAsk,
     ) -> Option<GomokuRoomMoveAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomMoveAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomMoveAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -81,7 +81,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomResignAsk: GomokuRoomResignAsk,
     ) -> Option<GomokuRoomResignAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomResignAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomResignAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -95,7 +95,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomDrawOfferAsk: GomokuRoomDrawOfferAsk,
     ) -> Option<GomokuRoomDrawOfferAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomDrawOfferAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomDrawOfferAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -109,7 +109,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomDrawRespondAsk: GomokuRoomDrawRespondAsk,
     ) -> Option<GomokuRoomDrawRespondAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomDrawRespondAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomDrawRespondAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -123,7 +123,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomChatHistoryAsk: GomokuRoomChatHistoryAsk,
     ) -> Option<GomokuRoomChatHistoryAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomChatHistoryAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomChatHistoryAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,
@@ -137,7 +137,7 @@ impl GomokuRoomService {
         &self,
         gomokuRoomChatSendAsk: GomokuRoomChatSendAsk,
     ) -> Option<GomokuRoomChatSendAnswer> {
-        let gomokuRoomActorId = GomokuRoomActorId(gomokuRoomChatSendAsk.room_id);
+        let gomokuRoomActorId = GomokuRoomActorId::new(gomokuRoomChatSendAsk.room_id);
         ActorManager::global()
             .call_proto::<GomokuRoomActorId, GomokuRoomActorState, _, _>(
                 gomokuRoomActorId,

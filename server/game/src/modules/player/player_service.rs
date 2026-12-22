@@ -51,7 +51,7 @@ impl PlayerService {
     ) -> ActorAnswer {
         ActorManager::global()
             .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
-                PlayerActorId(playerId),
+                PlayerActorId::new(playerId),
                 playerLoginAsk,
             )
             .await
@@ -66,7 +66,7 @@ impl PlayerService {
     ) -> ActorAnswer {
         ActorManager::global()
             .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
-                PlayerActorId(playerId),
+                PlayerActorId::new(playerId),
                 playerLogoutAsk,
             )
             .await
@@ -80,7 +80,7 @@ impl PlayerService {
         playerClientMessageAsk: PlayerClientMsgAsk,
     ) -> bool {
         ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
-            PlayerActorId(playerId),
+            PlayerActorId::new(playerId),
             playerClientMessageAsk,
         );
         true
@@ -89,7 +89,7 @@ impl PlayerService {
     /// 异步投递玩家心跳至 PlayerActor
     pub fn post_player_actor_heartbeat(&self, playerId: i64) -> bool {
         ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
-            PlayerActorId(playerId),
+            PlayerActorId::new(playerId),
             PlayerHeartbeatAsk {},
         );
         true
@@ -100,7 +100,7 @@ impl PlayerService {
         &self,
         gamePushPlayerAsk: GamePushPlayerAsk,
     ) -> GamePushPlayerAnswer {
-        let playerActorId = PlayerActorId(gamePushPlayerAsk.player_id);
+        let playerActorId = PlayerActorId::new(gamePushPlayerAsk.player_id);
         ActorManager::global()
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(playerActorId, gamePushPlayerAsk)
             .await
@@ -112,7 +112,7 @@ impl PlayerService {
         &self,
         gameGomokuMatchSuccessAsk: GameGomokuMatchSuccessAsk,
     ) -> GameGomokuMatchSuccessAnswer {
-        let playerActorId = PlayerActorId(gameGomokuMatchSuccessAsk.player_id);
+        let playerActorId = PlayerActorId::new(gameGomokuMatchSuccessAsk.player_id);
         ActorManager::global()
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(
                 playerActorId,
@@ -127,7 +127,7 @@ impl PlayerService {
         &self,
         gameGomokuSettleAsk: GameGomokuSettleAsk,
     ) -> Option<GameGomokuSettleAnswer> {
-        let playerActorId = PlayerActorId(gameGomokuSettleAsk.player_id);
+        let playerActorId = PlayerActorId::new(gameGomokuSettleAsk.player_id);
         ActorManager::global()
             .call_proto::<PlayerActorId, PlayerActorState, _, _>(
                 playerActorId,

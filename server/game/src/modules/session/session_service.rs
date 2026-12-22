@@ -49,7 +49,7 @@ impl SessionService {
         let initialState = SessionActorState::new(sessionId, outboundSender);
         ActorManager::global()
             .post_proto_with_initial_state::<SessionActorId, SessionActorState, _>(
-                SessionActorId(sessionId),
+                SessionActorId::new(sessionId),
                 SessionConnectedAsk {},
                 initialState,
             );
@@ -62,7 +62,7 @@ impl SessionService {
         sessionClientMessageAsk: SessionClientMsgAsk,
     ) {
         ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
-            SessionActorId(sessionId),
+            SessionActorId::new(sessionId),
             sessionClientMessageAsk,
         );
     }
@@ -70,7 +70,7 @@ impl SessionService {
     /// 投递连接断开事件至对应 SessionActor
     pub fn post_session_actor_disconnected(&self, sessionId: i64, disconnectReason: String) {
         ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
-            SessionActorId(sessionId),
+            SessionActorId::new(sessionId),
             SessionDisconnectedAsk {
                 reason: disconnectReason,
             },
@@ -81,7 +81,7 @@ impl SessionService {
     pub fn post_session_actor_push(&self, sessionPushAsk: SessionPushAsk) -> SessionPushAnswer {
         let targetSessionId = sessionPushAsk.session_id;
         ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
-            SessionActorId(targetSessionId),
+            SessionActorId::new(targetSessionId),
             sessionPushAsk,
         );
         SessionPushAnswer { ok: true }
@@ -126,7 +126,7 @@ impl SessionService {
     pub fn post_session_actor_kick(&self, sessionKickAsk: SessionKickAsk) {
         let targetSessionId = sessionKickAsk.session_id;
         ActorManager::global().post_proto::<SessionActorId, SessionActorState, _>(
-            SessionActorId(targetSessionId),
+            SessionActorId::new(targetSessionId),
             sessionKickAsk,
         );
     }

@@ -56,7 +56,7 @@ impl AccountManager {
         accountLoginAsk: AccountLoginAsk,
         spawning: bool,
     ) -> Result<AccountLoginAnswer, String> {
-        let accountId = accountActor.id().0.clone();
+        let accountId = accountActor.id().account_id.clone();
 
         if !spawning {
             info!("同 Game 账号重入互踢: accountId={}", accountId);
@@ -337,7 +337,7 @@ impl AccountManager {
                 });
         }
 
-        let accountId = accountActor.id().0.clone();
+        let accountId = accountActor.id().account_id.clone();
         accountActor.close();
         info!(
             "AccountActor 已登出并释放占位: accountId={}, reason={:?}",
@@ -373,7 +373,7 @@ impl AccountManager {
         let Some(playerId) = activePlayerId else {
             warn!(
                 "玩家尚未进入 1 服，忽略消息: accountId={}, msgId={}",
-                accountActor.id().0,
+                accountActor.id().account_id,
                 accountClientMessageAsk.msg_id
             );
             return Ok(AccountClientMsgAnswer { ok: false });
