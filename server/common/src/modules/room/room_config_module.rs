@@ -58,10 +58,6 @@ impl Default for RoomConfigModule {
 }
 
 impl ConfigModule for RoomConfigModule {
-    fn name(&self) -> &'static str {
-        "RoomConfigModule"
-    }
-
     fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
         let globalConfigData = &configTables.TbGlobalConfig.data;
         ensure!(

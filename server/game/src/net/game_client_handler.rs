@@ -13,6 +13,14 @@ use tracing::{debug, info, warn};
 const WS_READ_TIMEOUT: Duration = Duration::from_secs(30);
 const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 
+pub const DISCONNECT_REASON_READ_TIMEOUT: &str = "read_timeout";
+pub const DISCONNECT_REASON_WRITE_ERROR: &str = "write_timeout_or_error";
+pub const DISCONNECT_REASON_ENCRYPT_ERROR: &str = "encrypt_error";
+pub const DISCONNECT_REASON_DECRYPT_ERROR: &str = "decrypt_error";
+pub const DISCONNECT_REASON_SESSION_CLOSED: &str = "session_closed";
+pub const DISCONNECT_REASON_CLIENT_CLOSE: &str = "client_close";
+pub const DISCONNECT_REASON_EOF: &str = "ws_eof";
+
 /// 发送给底层 WebSocket 写循环的控制指令
 #[derive(Debug)]
 pub enum OutboundWsCmd {
@@ -116,13 +124,13 @@ async fn run_authenticated_loop(
                                     webSocketSink.send(Message::Binary(encryptedFrame.into())),
                                 ).await;
                                 if !matches!(sendResult, Ok(Ok(()))) {
-                                    disconnectReason = "write timeout or error".to_string();
+                                    disconnectReason = DISCONNECT_REASON_WRITE_ERROR.to_string();
                                     break;
                                 }
                             }
                             Err(encryptError) => {
                                 warn!("加密下行帧失败 (session={}): {}", sessionId, encryptError);
-                                disconnectReason = "encrypt error".to_string();
+                                disconnectReason = DISCONNECT_REASON_ENCRYPT_ERROR.to_string();
                                 break;
                             }
                         }
@@ -134,7 +142,7 @@ async fn run_authenticated_loop(
                     }
                     None => {
                         let _ = tokio::time::timeout(WS_WRITE_TIMEOUT, webSocketSink.close()).await;
-                        disconnectReason = "session closed".to_string();
+                        disconnectReason = DISCONNECT_REASON_SESSION_CLOSED.to_string();
                         break;
                     }
                 }
@@ -150,7 +158,7 @@ async fn run_authenticated_loop(
                             }
                             Err(decryptError) => {
                                 warn!("解密上行帧失败 (session={}): {}", sessionId, decryptError);
-                                disconnectReason = "decrypt error".to_string();
+                                disconnectReason = DISCONNECT_REASON_DECRYPT_ERROR.to_string();
                                 break;
                             }
                         }
@@ -159,20 +167,20 @@ async fn run_authenticated_loop(
                         let _ = tokio::time::timeout(WS_WRITE_TIMEOUT, webSocketSink.send(Message::Pong(pingPayload))).await;
                     }
                     Ok(Some(Ok(Message::Close(_)))) => {
-                        disconnectReason = "client close".to_string();
+                        disconnectReason = DISCONNECT_REASON_CLIENT_CLOSE.to_string();
                         break;
                     }
                     Ok(Some(Ok(_))) => {}
                     Ok(Some(Err(readError))) => {
-                        disconnectReason = format!("ws read error: {readError}");
+                        disconnectReason = format!("ws_read_error: {readError}");
                         break;
                     }
                     Ok(None) => {
-                        disconnectReason = "ws eof".to_string();
+                        disconnectReason = DISCONNECT_REASON_EOF.to_string();
                         break;
                     }
                     Err(_) => {
-                        disconnectReason = "read timeout (30s)".to_string();
+                        disconnectReason = DISCONNECT_REASON_READ_TIMEOUT.to_string();
                         break;
                     }
                 }

@@ -25,6 +25,11 @@ pub struct DbGomokuReplay {
 }
 
 impl DbGomokuReplay {
+    pub const FIELD_BLACK_PLAYER_ID: &'static str = "blackPlayerId";
+    pub const FIELD_WHITE_PLAYER_ID: &'static str = "whitePlayerId";
+    pub const FIELD_ENDED_AT: &'static str = "endedAt";
+    pub const FIELD_EXPIRE_AT: &'static str = "expireAt";
+
     pub fn involves_player(&self, playerId: i64) -> bool {
         self.black_player_id == playerId || self.white_player_id == playerId
     }

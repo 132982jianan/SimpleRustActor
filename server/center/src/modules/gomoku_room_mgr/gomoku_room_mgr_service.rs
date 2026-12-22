@@ -20,10 +20,6 @@ struct ReplayCleanupTimeListener;
 
 #[async_trait]
 impl GameTimeListener for ReplayCleanupTimeListener {
-    fn name(&self) -> &'static str {
-        "CenterReplayCleanupTimeListener"
-    }
-
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, newGameTimeMillis: i64) {
         if let Err(cleanError) =
             GomokuRoomMgrManager::clean_expired_replays(newGameTimeMillis).await
@@ -102,10 +98,6 @@ impl Default for GomokuRoomMgrService {
 
 #[async_trait]
 impl Service for GomokuRoomMgrService {
-    fn name(&self) -> &'static str {
-        "GomokuRoomMgrService"
-    }
-
     async fn on_after_init(&self) -> Result<()> {
         GameClock::global().register_listener(Arc::new(ReplayCleanupTimeListener));
         // 启动定时清理过期 72h 棋谱任务（每 5 分钟执行一次）

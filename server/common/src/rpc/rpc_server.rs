@@ -70,7 +70,7 @@ where
 
         let sourceOrigin = httpRequest
             .headers()
-            .get("x-source-origin")
+            .get(crate::rpc::HEADER_SOURCE_ORIGIN)
             .and_then(|headerValue| headerValue.to_str().ok())
             .unwrap_or("unknown")
             .to_string();

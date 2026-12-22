@@ -16,10 +16,6 @@ pub struct SessionActorHandler {
 }
 
 impl ActorHandler for SessionActorHandler {
-    fn name(&self) -> &'static str {
-        "SessionActorHandler"
-    }
-
     fn register_handlers(&self, actorManager: &ActorManager) {
         let actorBinder = actorManager.serve::<SessionActorId, SessionActorState>();
 

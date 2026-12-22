@@ -135,10 +135,6 @@ impl Default for RankRedisManager {
 
 #[async_trait]
 impl Service for RankRedisManager {
-    fn name(&self) -> &'static str {
-        "RankRedisManager"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

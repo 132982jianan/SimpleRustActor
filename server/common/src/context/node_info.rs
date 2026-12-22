@@ -18,6 +18,17 @@ pub struct NodeInfo {
 }
 
 impl NodeInfo {
+    const META_KIND: &'static str = "kind";
+    const META_NODE_ID: &'static str = "node_id";
+    const META_PRIVATE_IP: &'static str = "private_ip";
+    const META_PRIVATE_RPC_PORT: &'static str = "private_rpc_port";
+    const META_PUBLIC_IP: &'static str = "public_ip";
+    const META_PUBLIC_WS_PORT: &'static str = "public_ws_port";
+    const META_PUBLIC_HTTP_PORT: &'static str = "public_http_port";
+    const META_PORT_OFFSET: &'static str = "port_offset";
+    const META_START_INSTANT: &'static str = "start_instant";
+    const META_PROCESS_NAME: &'static str = "process_name";
+
     pub fn rpc_addr(&self) -> String {
         format!("http://{}:{}", self.private_ip, self.private_rpc_port)
     }
@@ -37,25 +48,40 @@ impl NodeInfo {
 
     pub fn to_nacos_metadata(&self) -> HashMap<String, String> {
         let mut metadataMap = HashMap::new();
-        metadataMap.insert("kind".to_string(), self.kind.as_str().to_string());
-        metadataMap.insert("node_id".to_string(), self.node_id.id().to_string());
-        metadataMap.insert("private_ip".to_string(), self.private_ip.clone());
         metadataMap.insert(
-            "private_rpc_port".to_string(),
+            Self::META_KIND.to_string(),
+            self.kind.as_str().to_string(),
+        );
+        metadataMap.insert(
+            Self::META_NODE_ID.to_string(),
+            self.node_id.id().to_string(),
+        );
+        metadataMap.insert(Self::META_PRIVATE_IP.to_string(), self.private_ip.clone());
+        metadataMap.insert(
+            Self::META_PRIVATE_RPC_PORT.to_string(),
             self.private_rpc_port.to_string(),
         );
-        metadataMap.insert("public_ip".to_string(), self.public_ip.clone());
+        metadataMap.insert(Self::META_PUBLIC_IP.to_string(), self.public_ip.clone());
         metadataMap.insert(
-            "public_ws_port".to_string(),
+            Self::META_PUBLIC_WS_PORT.to_string(),
             self.public_ws_port.to_string(),
         );
         metadataMap.insert(
-            "public_http_port".to_string(),
+            Self::META_PUBLIC_HTTP_PORT.to_string(),
             self.public_http_port.to_string(),
         );
-        metadataMap.insert("port_offset".to_string(), self.port_offset.to_string());
-        metadataMap.insert("start_instant".to_string(), self.start_instant.to_string());
-        metadataMap.insert("process_name".to_string(), self.process_name.clone());
+        metadataMap.insert(
+            Self::META_PORT_OFFSET.to_string(),
+            self.port_offset.to_string(),
+        );
+        metadataMap.insert(
+            Self::META_START_INSTANT.to_string(),
+            self.start_instant.to_string(),
+        );
+        metadataMap.insert(
+            Self::META_PROCESS_NAME.to_string(),
+            self.process_name.clone(),
+        );
         metadataMap
     }
 
@@ -64,38 +90,38 @@ impl NodeInfo {
         instancePort: i32,
         metadataMap: &HashMap<String, String>,
     ) -> Option<Self> {
-        let nodeKind = metadataMap.get("kind")?.parse::<NodeKind>().ok()?;
-        let nodeId = NodeId(metadataMap.get("node_id")?.parse::<i32>().ok()?);
+        let nodeKind = metadataMap.get(Self::META_KIND)?.parse::<NodeKind>().ok()?;
+        let nodeId = NodeId(metadataMap.get(Self::META_NODE_ID)?.parse::<i32>().ok()?);
         let privateIp = metadataMap
-            .get("private_ip")
+            .get(Self::META_PRIVATE_IP)
             .cloned()
             .unwrap_or_else(|| instanceIp.to_string());
         let privateRpcPort = metadataMap
-            .get("private_rpc_port")
+            .get(Self::META_PRIVATE_RPC_PORT)
             .and_then(|portText| portText.parse::<i32>().ok())
             .unwrap_or(instancePort);
         let publicIp = metadataMap
-            .get("public_ip")
+            .get(Self::META_PUBLIC_IP)
             .cloned()
             .unwrap_or_else(|| privateIp.clone());
         let publicWsPort = metadataMap
-            .get("public_ws_port")
+            .get(Self::META_PUBLIC_WS_PORT)
             .and_then(|portText| portText.parse::<i32>().ok())
             .unwrap_or(0);
         let publicHttpPort = metadataMap
-            .get("public_http_port")
+            .get(Self::META_PUBLIC_HTTP_PORT)
             .and_then(|portText| portText.parse::<i32>().ok())
             .unwrap_or(0);
         let portOffset = metadataMap
-            .get("port_offset")
+            .get(Self::META_PORT_OFFSET)
             .and_then(|offsetText| offsetText.parse::<i32>().ok())
             .unwrap_or(0);
         let startInstant = metadataMap
-            .get("start_instant")
+            .get(Self::META_START_INSTANT)
             .and_then(|instantText| instantText.parse::<i64>().ok())
             .unwrap_or(0);
         let processName = metadataMap
-            .get("process_name")
+            .get(Self::META_PROCESS_NAME)
             .cloned()
             .unwrap_or_else(|| format!("{}{}", nodeKind.as_str(), nodeId.id()));
 

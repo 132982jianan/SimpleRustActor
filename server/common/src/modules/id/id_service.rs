@@ -76,10 +76,6 @@ impl Default for IdService {
 
 #[async_trait]
 impl Service for IdService {
-    fn name(&self) -> &'static str {
-        "IdService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

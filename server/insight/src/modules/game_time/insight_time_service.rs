@@ -1,4 +1,4 @@
-use crate::modules::game_time::model::{GameTimeResponse, UpdateGameTimeRequest};
+use crate::modules::game_time::model::{GameTimeOperation, GameTimeResponse, UpdateGameTimeRequest};
 use async_trait::async_trait;
 use common::modules::game_time::{GameTimeOffsetManager, NodeTimeSyncResult, UpdateGameTimeResponse};
 use common::proto::rpc::{CenterCleanExpiredGomokuReplaysAsk, DaemonUpdateGameTimeAsk};
@@ -22,7 +22,7 @@ impl InsightTimeService {
             game_time_millis: gameClock.now_millis(),
             offset_millis: gameClock.offset_millis(),
             day_key: gameClock.day_key(),
-            timezone: "Asia/Shanghai".to_string(),
+            timezone: GameClock::TIMEZONE_NAME.to_string(),
         }
     }
 
@@ -53,26 +53,30 @@ impl InsightTimeService {
         let systemNowMillis = GameClock::system_millis();
         let currentOffsetMillis = gameClock.offset_millis();
         let currentGameNowMillis = systemNowMillis + currentOffsetMillis;
-        let operationName = updateRequest.operation.trim().to_ascii_uppercase();
+        let timeOperation = match updateRequest.operation.parse::<GameTimeOperation>() {
+            Ok(parsedOperation) => parsedOperation,
+            Err(parseError) => return self.error_response(parseError),
+        };
+        let operationName = timeOperation.as_str();
 
-        let (newOffsetMillis, forceReset) = match operationName.as_str() {
-            "RESET" => (0i64, true),
-            "ADD_HOURS" => {
+        let (newOffsetMillis, forceReset) = match timeOperation {
+            GameTimeOperation::Reset => (0i64, true),
+            GameTimeOperation::AddHours => {
                 let deltaHours = updateRequest.delta_hours.unwrap_or(0);
                 if deltaHours <= 0 {
                     return self.error_response("ADD_HOURS 必须提供正数 deltaHours".to_string());
                 }
                 (currentOffsetMillis + deltaHours * 3_600_000, false)
             }
-            "NEXT_DAY" => {
+            GameTimeOperation::NextDay => {
                 let targetMillis = gameClock.next_day_zero_millis();
                 ((targetMillis - systemNowMillis).max(currentOffsetMillis), false)
             }
-            "NEXT_WEEK" => {
+            GameTimeOperation::NextWeek => {
                 let targetMillis = gameClock.next_monday_zero_millis();
                 ((targetMillis - systemNowMillis).max(currentOffsetMillis), false)
             }
-            "SET" => {
+            GameTimeOperation::Set => {
                 let Some(targetMillis) = updateRequest.target_time_millis else {
                     return self.error_response("SET 必须提供 targetTimeMillis".to_string());
                 };
@@ -82,9 +86,6 @@ impl InsightTimeService {
                     );
                 }
                 ((targetMillis - systemNowMillis).max(0), false)
-            }
-            otherOperation => {
-                return self.error_response(format!("不支持的调时操作: {otherOperation}"));
             }
         };
 
@@ -198,8 +199,4 @@ impl Default for InsightTimeService {
 }
 
 #[async_trait]
-impl Service for InsightTimeService {
-    fn name(&self) -> &'static str {
-        "InsightTimeService"
-    }
-}
+impl Service for InsightTimeService {}

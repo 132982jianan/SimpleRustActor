@@ -145,10 +145,6 @@ impl GomokuService {
 
 #[async_trait]
 impl Service for GomokuService {
-    fn name(&self) -> &'static str {
-        "GomokuService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

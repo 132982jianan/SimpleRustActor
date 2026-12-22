@@ -4,8 +4,8 @@ server/target/
 # 前端依赖与打包产物
 client/node_modules/
 client/dist/
-insight_web/node_modules/
-insight_web/dist/
+server/insight_web/node_modules/
+server/insight_web/dist/
 
 # Docker 运行期挂载数据、日志与本机环境文件
 deploy/data/

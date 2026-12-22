@@ -20,10 +20,6 @@ pub struct PlayerActorHandler {
 }
 
 impl ActorHandler for PlayerActorHandler {
-    fn name(&self) -> &'static str {
-        "PlayerActorHandler"
-    }
-
     fn register_handlers(&self, actorManager: &ActorManager) {
         let actorBinder = actorManager.serve::<PlayerActorId, PlayerActorState>();
 

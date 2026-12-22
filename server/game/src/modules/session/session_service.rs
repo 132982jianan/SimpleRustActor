@@ -31,10 +31,6 @@ struct SessionTimeListener;
 
 #[async_trait]
 impl GameTimeListener for SessionTimeListener {
-    fn name(&self) -> &'static str {
-        "GameSessionTimeListener"
-    }
-
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, _newGameTimeMillis: i64) {
         ActorManager::global()
             .broadcast_proto::<SessionActorId, SessionActorState, _>(SessionSyncGameTimeAsk {});
@@ -254,10 +250,6 @@ impl SessionService {
 
 #[async_trait]
 impl Service for SessionService {
-    fn name(&self) -> &'static str {
-        "SessionService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

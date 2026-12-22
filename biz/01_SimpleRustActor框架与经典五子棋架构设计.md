@@ -172,11 +172,11 @@ SimpleRustActor/
 │   │   └── src/modules/
 │   │       ├── cluster/              # ClusterInspectService + controller/(cluster_nodes, reload_config)
 │   │       └── game_time/            # InsightTimeService + controller/(get_time, update_time, reset_time)
-│   ├── app/                          # 聚合统一启动入口 crate（产出二进制 simple-rust-actor）
+│   ├── insight_web/                  # Vue 3 + Vite + TypeScript 分布式时钟与集群巡检前端
+│   ├── server/                       # 聚合统一启动入口 crate（产出二进制 simple-rust-actor）
 │   │   └── src/main.rs               # clap 解析 --kind / --id，注册 SIGTERM/SIGINT 优雅停机
 │   └── robot/                        # 独立加密 WS 压测与端到端验收机器人 CLI（不打入生产运行目录）
 ├── client/                           # Vue 3 + Vite + TypeScript + Pinia 五子棋游戏客户端
-├── insight_web/                      # Vue 3 + Vite + TypeScript 分布式时钟与集群巡检前端
 └── deploy/                           # 全 Docker 构建与 Compose 一键启停目录
     ├── Dockerfile.builder            # Rust 编译镜像（可选复用官方 rust 镜像 + Cargo 缓存卷）
     ├── docker-compose.yml            # rnacos / mongodb / redis / center / room1-2 / game1-2 / portal / insight

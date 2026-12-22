@@ -51,8 +51,4 @@ impl Default for GomokuMatchService {
 }
 
 #[async_trait]
-impl Service for GomokuMatchService {
-    fn name(&self) -> &'static str {
-        "GomokuMatchService"
-    }
-}
+impl Service for GomokuMatchService {}

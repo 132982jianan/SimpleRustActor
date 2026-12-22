@@ -2,6 +2,7 @@ use crate::modules::gomoku::manager::GomokuProtoManager;
 use crate::modules::player::actor::PlayerActor;
 use crate::modules::player::PlayerService;
 use bson::{doc, DateTime as BsonDateTime};
+use common::db::DbGomokuReplay;
 use common::di::{Inject, Injectable};
 use common::mongo::Db;
 use common::proto::proto::{ErrorCode, GomokuReplayPlayReq};
@@ -32,16 +33,16 @@ impl GomokuReplayManager {
 
         let queryFilter = doc! {
             "$or": [
-                { "blackPlayerId": playerId },
-                { "whitePlayerId": playerId }
+                { DbGomokuReplay::FIELD_BLACK_PLAYER_ID: playerId },
+                { DbGomokuReplay::FIELD_WHITE_PLAYER_ID: playerId }
             ],
-            "expireAt": { "$gt": nowDateTime }
+            DbGomokuReplay::FIELD_EXPIRE_AT: { "$gt": nowDateTime }
         };
 
         let replayCollection = Db::global().db_gomoku_replay.raw();
         let replayCursor = match replayCollection
             .find(queryFilter)
-            .sort(doc! { "endedAt": -1 })
+            .sort(doc! { DbGomokuReplay::FIELD_ENDED_AT: -1 })
             .limit(50)
             .await
         {

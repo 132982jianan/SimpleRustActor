@@ -59,10 +59,6 @@ impl ShopService {
 
 #[async_trait]
 impl Service for ShopService {
-    fn name(&self) -> &'static str {
-        "ShopService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }
@@ -71,7 +67,7 @@ impl Service for ShopService {
         let shopProtoManager = self.shop_proto_manager.arc();
         let sessionService = self.session_service.arc();
         self.event_service
-            .subscribe::<PlayerSyncModuleDataEvent, _>("shop_login_sync", move |syncEvent| {
+            .subscribe::<PlayerSyncModuleDataEvent, _, _>(self, move |syncEvent| {
                 let shopProtoManager = shopProtoManager.clone();
                 let sessionService = sessionService.clone();
                 let sessionId = syncEvent.session_id;

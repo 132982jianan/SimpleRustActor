@@ -19,6 +19,13 @@ pub struct DbAccount {
     pub created_at: Option<BsonDateTime>,
 }
 
+impl DbAccount {
+    pub const FIELD_ID: &'static str = "_id";
+    pub const FIELD_LOGIN_NAME: &'static str = "loginName";
+    pub const FIELD_GAME_NODE_ID: &'static str = "gameNodeId";
+    pub const FIELD_LOGIN_AT: &'static str = "loginAt";
+}
+
 impl DbDocument for DbAccount {
     type Id = String;
 

@@ -184,10 +184,6 @@ impl AccountService {
 
 #[async_trait]
 impl Service for AccountService {
-    fn name(&self) -> &'static str {
-        "AccountService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

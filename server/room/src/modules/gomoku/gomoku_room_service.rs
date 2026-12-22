@@ -163,8 +163,4 @@ impl Default for GomokuRoomService {
 }
 
 #[async_trait]
-impl Service for GomokuRoomService {
-    fn name(&self) -> &'static str {
-        "GomokuRoomService"
-    }
-}
+impl Service for GomokuRoomService {}

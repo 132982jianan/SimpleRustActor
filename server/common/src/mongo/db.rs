@@ -35,12 +35,20 @@ impl Db {
         let replayCollection = dbFacade.db_gomoku_replay.raw();
         let indexes = vec![
             IndexModel::builder()
-                .keys(doc! { "blackPlayerId": 1, "endedAt": -1 })
+                .keys(doc! {
+                    DbGomokuReplay::FIELD_BLACK_PLAYER_ID: 1,
+                    DbGomokuReplay::FIELD_ENDED_AT: -1
+                })
                 .build(),
             IndexModel::builder()
-                .keys(doc! { "whitePlayerId": 1, "endedAt": -1 })
+                .keys(doc! {
+                    DbGomokuReplay::FIELD_WHITE_PLAYER_ID: 1,
+                    DbGomokuReplay::FIELD_ENDED_AT: -1
+                })
                 .build(),
-            IndexModel::builder().keys(doc! { "expireAt": 1 }).build(),
+            IndexModel::builder()
+                .keys(doc! { DbGomokuReplay::FIELD_EXPIRE_AT: 1 })
+                .build(),
         ];
         replayCollection.create_indexes(indexes).await?;
 

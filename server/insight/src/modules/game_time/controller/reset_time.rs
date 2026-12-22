@@ -1,4 +1,4 @@
-use crate::modules::game_time::model::UpdateGameTimeRequest;
+use crate::modules::game_time::model::{GameTimeOperation, UpdateGameTimeRequest};
 use crate::modules::game_time::InsightTimeService;
 use axum::Json;
 use common::di::{Container, Inject, Injectable};
@@ -16,7 +16,7 @@ impl ResetTimeController {
     pub async fn handle(&self) -> UpdateGameTimeResponse {
         self.insight_time_service
             .update_game_time(UpdateGameTimeRequest {
-                operation: "RESET".to_string(),
+                operation: GameTimeOperation::Reset.as_str().to_string(),
                 target_time_millis: None,
                 delta_hours: None,
             })

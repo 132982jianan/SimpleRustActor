@@ -5,7 +5,7 @@ use crate::proto::rpc::center_rpc_service_client::CenterRpcServiceClient;
 use crate::proto::rpc::daemon_rpc_service_client::DaemonRpcServiceClient;
 use crate::proto::rpc::game_rpc_service_client::GameRpcServiceClient;
 use crate::proto::rpc::gomoku_room_rpc_service_client::GomokuRoomRpcServiceClient;
-use crate::rpc::NodeSubscriber;
+use crate::rpc::{NodeSubscriber, HEADER_SOURCE_ORIGIN};
 use std::future::Future;
 use std::time::Duration;
 use tonic::metadata::MetadataValue;
@@ -26,7 +26,7 @@ impl Cluster {
         if let Ok(headerValue) = MetadataValue::try_from(callOrigin.as_str()) {
             grpcRequest
                 .metadata_mut()
-                .insert("x-source-origin", headerValue);
+                .insert(HEADER_SOURCE_ORIGIN, headerValue);
         }
         grpcRequest
     }

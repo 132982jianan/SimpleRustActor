@@ -11,8 +11,4 @@ impl fmt::Display for GomokuMatchActorId {
     }
 }
 
-impl ActorId for GomokuMatchActorId {
-    fn actor_type_name() -> &'static str {
-        "GomokuMatchActor"
-    }
-}
+impl ActorId for GomokuMatchActorId {}

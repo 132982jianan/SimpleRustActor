@@ -29,8 +29,8 @@ impl RankConfigModule {
 
     pub fn get_by_rank_type(&self, rankType: RankType) -> Option<RankConfigEntry> {
         let rankId = match rankType {
-            RankType::RankBeans => 2,
-            RankType::RankScore | RankType::RankUnknown => 1,
+            RankType::RankBeans => RankType::RankBeans as i32,
+            RankType::RankScore | RankType::RankUnknown => RankType::RankScore as i32,
         };
         self.snapshot.load().get(&rankId).cloned()
     }
@@ -47,18 +47,16 @@ impl Default for RankConfigModule {
 }
 
 impl ConfigModule for RankConfigModule {
-    fn name(&self) -> &'static str {
-        "RankConfigModule"
-    }
-
     fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
+        let scoreRankId = RankType::RankScore as i32;
+        let beansRankId = RankType::RankBeans as i32;
         ensure!(
-            configTables.TbRankConfig.get(&1).is_some(),
-            "RankConfig 缺少 rankId=1（积分榜）"
+            configTables.TbRankConfig.get(&scoreRankId).is_some(),
+            "RankConfig 缺少 rankId={scoreRankId}（积分榜）"
         );
         ensure!(
-            configTables.TbRankConfig.get(&2).is_some(),
-            "RankConfig 缺少 rankId=2（豆子榜）"
+            configTables.TbRankConfig.get(&beansRankId).is_some(),
+            "RankConfig 缺少 rankId={beansRankId}（豆子榜）"
         );
         for rankRow in &configTables.TbRankConfig.data_list {
             ensure!(

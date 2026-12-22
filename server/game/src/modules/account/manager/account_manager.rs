@@ -82,12 +82,12 @@ impl AccountManager {
         let mut dbAccountOption = accountCollection
             .find_one_null_and_update(
                 accountId.clone(),
-                "gameNodeId",
+                DbAccount::FIELD_GAME_NODE_ID,
                 Bson::Int32(selfGameNodeId),
                 doc! {
-                    "gameNodeId": selfGameNodeId,
-                    "loginAt": loginDateTime,
-                    "loginName": &accountLoginAsk.login_name,
+                    DbAccount::FIELD_GAME_NODE_ID: selfGameNodeId,
+                    DbAccount::FIELD_LOGIN_AT: loginDateTime,
+                    DbAccount::FIELD_LOGIN_NAME: &accountLoginAsk.login_name,
                 },
             )
             .await
@@ -212,23 +212,28 @@ impl AccountManager {
         if !kicked && lastLoginMillis + ACCOUNT_STALE_OCCUPANCY_MILLIS < physicalNowMillis {
             let filterDocument = match existingAccount.login_at {
                 Some(loginAt) => doc! {
-                    "_id": accountId,
-                    "gameNodeId": oldGameNodeId,
-                    "loginAt": loginAt,
+                    DbAccount::FIELD_ID: accountId,
+                    DbAccount::FIELD_GAME_NODE_ID: oldGameNodeId,
+                    DbAccount::FIELD_LOGIN_AT: loginAt,
                 },
                 None => doc! {
-                    "_id": accountId,
-                    "gameNodeId": oldGameNodeId,
+                    DbAccount::FIELD_ID: accountId,
+                    DbAccount::FIELD_GAME_NODE_ID: oldGameNodeId,
                     "$or": [
-                        { "loginAt": Bson::Null },
-                        { "loginAt": { "$exists": false } }
+                        { DbAccount::FIELD_LOGIN_AT: Bson::Null },
+                        { DbAccount::FIELD_LOGIN_AT: { "$exists": false } }
                     ]
                 },
             };
             let _ = accountCollection
                 .find_one_and_update(
                     filterDocument,
-                    doc! { "$unset": { "gameNodeId": "", "loginAt": "" } },
+                    doc! {
+                        "$unset": {
+                            DbAccount::FIELD_GAME_NODE_ID: "",
+                            DbAccount::FIELD_LOGIN_AT: ""
+                        }
+                    },
                 )
                 .await;
             warn!(
@@ -305,17 +310,17 @@ impl AccountManager {
 
         let filterDocument = match (currentDbAccount.game_node_id, currentDbAccount.login_at) {
             (Some(gameNodeId), Some(loginAt)) => doc! {
-                "_id": &currentDbAccount.account_id,
-                "gameNodeId": gameNodeId,
-                "loginAt": loginAt,
+                DbAccount::FIELD_ID: &currentDbAccount.account_id,
+                DbAccount::FIELD_GAME_NODE_ID: gameNodeId,
+                DbAccount::FIELD_LOGIN_AT: loginAt,
             },
             (Some(gameNodeId), None) => doc! {
-                "_id": &currentDbAccount.account_id,
-                "gameNodeId": gameNodeId,
+                DbAccount::FIELD_ID: &currentDbAccount.account_id,
+                DbAccount::FIELD_GAME_NODE_ID: gameNodeId,
             },
             _ => doc! {
-                "_id": &currentDbAccount.account_id,
-                "gameNodeId": NodeContext::node_id().id(),
+                DbAccount::FIELD_ID: &currentDbAccount.account_id,
+                DbAccount::FIELD_GAME_NODE_ID: NodeContext::node_id().id(),
             },
         };
         let _ = Db::global()

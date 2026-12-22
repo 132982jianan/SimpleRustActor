@@ -34,10 +34,6 @@ struct PlayerDayTimeListener;
 
 #[async_trait]
 impl GameTimeListener for PlayerDayTimeListener {
-    fn name(&self) -> &'static str {
-        "GamePlayerDayTimeListener"
-    }
-
     async fn on_game_time_changed(&self, _newOffsetMillis: i64, _newGameTimeMillis: i64) {
         ActorManager::global()
             .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerCheckDayAsk {});
@@ -273,10 +269,6 @@ impl PlayerService {
 
 #[async_trait]
 impl Service for PlayerService {
-    fn name(&self) -> &'static str {
-        "PlayerService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

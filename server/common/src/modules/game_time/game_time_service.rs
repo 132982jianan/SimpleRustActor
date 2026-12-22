@@ -29,10 +29,6 @@ impl Default for GameTimeService {
 
 #[async_trait]
 impl Service for GameTimeService {
-    fn name(&self) -> &'static str {
-        "GameTimeService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

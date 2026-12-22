@@ -234,7 +234,11 @@ impl SessionManager {
         });
         if let Some((sessionId, isKicked, Some(accountId))) = sessionInfo {
             if !isKicked {
-                let logoutReason = if sessionDisconnectedAsk.reason.contains("timeout") {
+                let logoutReason = if sessionDisconnectedAsk.reason
+                    == crate::net::game_client_handler::DISCONNECT_REASON_READ_TIMEOUT
+                    || sessionDisconnectedAsk.reason
+                        == crate::net::game_client_handler::DISCONNECT_REASON_WRITE_ERROR
+                {
                     LogoutReason::LogoutTimeout
                 } else {
                     LogoutReason::LogoutNormal

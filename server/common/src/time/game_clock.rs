@@ -45,6 +45,9 @@ static GLOBAL_CLOCK: Lazy<Arc<GameClock>> = Lazy::new(|| {
 });
 
 impl GameClock {
+    pub const TIMEZONE_NAME: &'static str = "Asia/Shanghai";
+    const DAY_KEY_FORMAT: &'static str = "%Y-%m-%d";
+
     pub fn global() -> &'static Arc<Self> {
         &GLOBAL_CLOCK
     }
@@ -71,7 +74,7 @@ impl GameClock {
 
     /// 返回上海逻辑日期字符串 `YYYY-MM-DD`
     pub fn day_key(&self) -> String {
-        self.now_shanghai().format("%Y-%m-%d").to_string()
+        self.now_shanghai().format(Self::DAY_KEY_FORMAT).to_string()
     }
 
     /// 返回指定逻辑毫秒时间戳对应的上海日期字符串 `YYYY-MM-DD`
@@ -79,7 +82,7 @@ impl GameClock {
         let shanghaiDateTime = DateTime::from_timestamp_millis(epochMillis)
             .unwrap_or_else(Utc::now)
             .with_timezone(&Shanghai);
-        shanghaiDateTime.format("%Y-%m-%d").to_string()
+        shanghaiDateTime.format(Self::DAY_KEY_FORMAT).to_string()
     }
 
     /// 计算上海逻辑日次日零点对应的毫秒时间戳

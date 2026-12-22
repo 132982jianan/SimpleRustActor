@@ -15,10 +15,6 @@ pub struct GomokuMatchActorHandler {
 }
 
 impl ActorHandler for GomokuMatchActorHandler {
-    fn name(&self) -> &'static str {
-        "GomokuMatchActorHandler"
-    }
-
     fn register_handlers(&self, actorManager: &ActorManager) {
         let actorBinder = actorManager.serve::<GomokuMatchActorId, GomokuMatchActorState>();
 

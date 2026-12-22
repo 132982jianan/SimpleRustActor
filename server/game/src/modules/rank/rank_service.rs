@@ -36,10 +36,6 @@ impl RankService {
 
 #[async_trait]
 impl Service for RankService {
-    fn name(&self) -> &'static str {
-        "RankService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

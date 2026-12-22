@@ -14,7 +14,10 @@ pub enum ServiceOrder {
 /// 节点模块化服务三阶段生命周期接口
 #[async_trait]
 pub trait Service: Send + Sync + 'static {
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &'static str {
+        let fullTypeName = std::any::type_name_of_val(self);
+        fullTypeName.rsplit("::").next().unwrap_or(fullTypeName)
+    }
 
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Default
@@ -35,6 +38,10 @@ pub trait Service: Send + Sync + 'static {
 
 /// 业务 Actor 处理器注册接口（在 ServiceLifecycle::start 阶段自动注册至 ActorManager）
 pub trait ActorHandler: Send + Sync + 'static {
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &'static str {
+        let fullTypeName = std::any::type_name_of_val(self);
+        fullTypeName.rsplit("::").next().unwrap_or(fullTypeName)
+    }
+
     fn register_handlers(&self, manager: &ActorManager);
 }

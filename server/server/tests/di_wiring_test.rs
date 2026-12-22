@@ -51,4 +51,9 @@ fn test_all_five_nodes_di_wiring() {
         .resolve::<game::client_message::PlayerRequestRegistry>()
         .expect("未解析到 PlayerRequestRegistry");
     playerRequestRegistry.validate_completeness();
+
+    let shopService: std::sync::Arc<dyn common::service::Service> = gameContainer
+        .resolve::<game::modules::shop::ShopService>()
+        .expect("未解析到 ShopService");
+    assert_eq!(shopService.name(), "ShopService");
 }

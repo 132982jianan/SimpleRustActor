@@ -66,10 +66,6 @@ impl Default for GlobalConfigModule {
 }
 
 impl ConfigModule for GlobalConfigModule {
-    fn name(&self) -> &'static str {
-        "GlobalConfigModule"
-    }
-
     fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
         let globalConfigData = &configTables.TbGlobalConfig.data;
         ensure!(

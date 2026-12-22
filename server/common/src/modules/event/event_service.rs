@@ -13,11 +13,17 @@ type ErasedListener =
     Arc<dyn for<'a> Fn(&'a (dyn Any + Send + Sync)) -> EventFuture<'a> + Send + Sync>;
 
 struct ListenerEntry {
-    listener_id: String,
+    subscriber_type_id: TypeId,
+    subscriber_name: &'static str,
     handler: ErasedListener,
 }
 
-/// 进程内强类型顺序异步事件总线（不跨线程，不破坏 PlayerActor 串行语义，防重复订阅）
+fn short_type_name<T: ?Sized>() -> &'static str {
+    let fullTypeName = std::any::type_name::<T>();
+    fullTypeName.rsplit("::").next().unwrap_or(fullTypeName)
+}
+
+/// 进程内强类型顺序异步事件总线（不跨线程，不破坏 PlayerActor 串行语义，按订阅者类型防重复订阅）
 pub struct EventService {
     listeners: DashMap<TypeId, Vec<ListenerEntry>>,
 }
@@ -29,22 +35,25 @@ impl EventService {
         }
     }
 
-    pub fn subscribe<E, F>(&self, listenerId: impl Into<String>, handlerFunction: F)
+    /// 强类型订阅领域事件（对齐 SimpleKtActor EventService.register：以订阅者类型自动防重与定位，无需硬编码监听器名称）
+    pub fn subscribe<E, S, F>(&self, _subscriber: &S, handlerFunction: F)
     where
         E: EventData,
+        S: 'static,
         F: for<'a> Fn(&'a E) -> EventFuture<'a> + Send + Sync + 'static,
     {
-        let listenerId = listenerId.into();
+        let subscriberTypeId = TypeId::of::<S>();
+        let subscriberName = short_type_name::<S>();
         let eventTypeId = TypeId::of::<E>();
         let mut listenerEntries = self.listeners.entry(eventTypeId).or_default();
         if listenerEntries
             .iter()
-            .any(|existingEntry| existingEntry.listener_id == listenerId)
+            .any(|existingEntry| existingEntry.subscriber_type_id == subscriberTypeId)
         {
             panic!(
                 "事件 {} 重复订阅监听器: {}",
-                std::any::type_name::<E>(),
-                listenerId
+                short_type_name::<E>(),
+                subscriberName
             );
         }
         let sharedHandler = Arc::new(handlerFunction);
@@ -56,7 +65,8 @@ impl EventService {
             Box::pin(async move { handlerClone(typedEvent).await })
         });
         listenerEntries.push(ListenerEntry {
-            listener_id: listenerId,
+            subscriber_type_id: subscriberTypeId,
+            subscriber_name: subscriberName,
             handler: erasedListener,
         });
     }
@@ -70,19 +80,21 @@ impl EventService {
         let Some(listenerEntries) = self.listeners.get(&TypeId::of::<E>()) else {
             return Ok(());
         };
-        let listenerSnapshot: Vec<(String, ErasedListener)> = listenerEntries
+        let listenerSnapshot: Vec<(&'static str, ErasedListener)> = listenerEntries
             .iter()
-            .map(|listenerEntry| (listenerEntry.listener_id.clone(), listenerEntry.handler.clone()))
+            .map(|listenerEntry| (listenerEntry.subscriber_name, listenerEntry.handler.clone()))
             .collect();
         drop(listenerEntries);
 
-        for (listenerId, listenerHandler) in listenerSnapshot {
+        for (subscriberName, listenerHandler) in listenerSnapshot {
             if let Err(listenerError) = listenerHandler(eventData as &(dyn Any + Send + Sync)).await
             {
                 if isolateFailures {
-                    error!("事件监听器 {} 执行失败（已隔离）: {}", listenerId, listenerError);
+                    error!("事件监听器 {} 执行失败（已隔离）: {}", subscriberName, listenerError);
                 } else {
-                    return Err(format!("事件监听器 {listenerId} 执行失败: {listenerError}"));
+                    return Err(format!(
+                        "事件监听器 {subscriberName} 执行失败: {listenerError}"
+                    ));
                 }
             }
         }
@@ -98,11 +110,12 @@ impl Default for EventService {
 
 #[async_trait]
 impl Service for EventService {
-    fn name(&self) -> &'static str {
-        "EventService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Event
+    }
+
+    async fn on_shutdown(&self) -> anyhow::Result<()> {
+        self.listeners.clear();
+        Ok(())
     }
 }

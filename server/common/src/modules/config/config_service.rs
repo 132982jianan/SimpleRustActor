@@ -41,10 +41,6 @@ impl Default for ConfigService {
 
 #[async_trait]
 impl Service for ConfigService {
-    fn name(&self) -> &'static str {
-        "ConfigService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Config
     }

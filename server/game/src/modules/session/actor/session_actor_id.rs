@@ -11,8 +11,4 @@ impl fmt::Display for SessionActorId {
     }
 }
 
-impl ActorId for SessionActorId {
-    fn actor_type_name() -> &'static str {
-        "SessionActor"
-    }
-}
+impl ActorId for SessionActorId {}

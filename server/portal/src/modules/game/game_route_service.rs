@@ -60,8 +60,4 @@ impl Default for GameRouteService {
 }
 
 #[async_trait]
-impl Service for GameRouteService {
-    fn name(&self) -> &'static str {
-        "GameRouteService"
-    }
-}
+impl Service for GameRouteService {}

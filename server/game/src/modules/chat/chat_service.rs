@@ -41,10 +41,6 @@ impl ChatService {
 
 #[async_trait]
 impl Service for ChatService {
-    fn name(&self) -> &'static str {
-        "ChatService"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
     }

@@ -49,10 +49,6 @@ impl Default for ShopConfigModule {
 }
 
 impl ConfigModule for ShopConfigModule {
-    fn name(&self) -> &'static str {
-        "ShopConfigModule"
-    }
-
     fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
         for shopRow in &configTables.TbShopConfig.data_list {
             ensure!(shopRow.shopId > 0, "商品 shopId 必须 > 0");

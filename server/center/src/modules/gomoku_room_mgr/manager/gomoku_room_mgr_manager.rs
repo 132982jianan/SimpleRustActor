@@ -94,7 +94,7 @@ impl GomokuRoomMgrManager {
             GameClock::global().now_millis()
         };
         let queryFilter = doc! {
-            "expireAt": { "$lte": BsonDateTime::from_millis(actualCutoffMillis) }
+            common::db::DbGomokuReplay::FIELD_EXPIRE_AT: { "$lte": BsonDateTime::from_millis(actualCutoffMillis) }
         };
         let deletedCount = Db::global().db_gomoku_replay.delete_many(queryFilter).await?;
         if deletedCount > 0 {

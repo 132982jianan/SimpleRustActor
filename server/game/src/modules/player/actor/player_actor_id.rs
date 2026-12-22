@@ -11,8 +11,4 @@ impl fmt::Display for PlayerActorId {
     }
 }
 
-impl ActorId for PlayerActorId {
-    fn actor_type_name() -> &'static str {
-        "PlayerActor"
-    }
-}
+impl ActorId for PlayerActorId {}

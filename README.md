@@ -157,7 +157,7 @@
 flowchart LR
     Client["Vue 3 玩家端<br/>(client/)"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
     Client <-->|WS RSA/AES + Protobuf| Game["Game 逻辑接入服 ×2<br/>:20100 / :20101"]
-    InsightWeb["Vue 3 运维台<br/>(insight_web/)"] -->|HTTP /api/*| Insight["Insight 运维服<br/>:20900"]
+    InsightWeb["Vue 3 运维台<br/>(server/insight_web/)"] -->|HTTP /api/*| Insight["Insight 运维服<br/>:20900"]
 
     Game <-->|gRPC| Center["Center 中心匹配/路由服<br/>:21300"]
     Game <-->|gRPC| Room["Room 纯内存对局服 ×2<br/>:21400 / :21401"]
@@ -194,12 +194,11 @@ flowchart LR
 SimpleRustActor/
 ├── biz/                        # 架构设计文档（01_SimpleRustActor框架与经典五子棋架构设计.md）
 ├── client/                     # Vue 3 + Vite + TypeScript + Pinia 玩家端（清风棋亭）
-├── insight_web/                # Vue 3 + Vite + TypeScript 分布式运维后台
 ├── docs/images/                # README 实机运行截图
 ├── protobuf/                   # 客户端（8 个）与服务端内部 RPC（5 个）Protobuf 定义 + 导出协议.bat
 ├── excel/                      # 自包含 Luban 4.11 + 6 张策划配置表 + 导出配置.bat
 ├── deploy/                     # Docker Compose 10 容器编排、Dockerfile.builder、.env.example、start.bat、stop.bat
-└── server/                     # Rust Cargo Workspace（10 crates）
+└── server/                     # Rust Cargo Workspace（10 crates）与运维台前端
     ├── server/                 # 统一多节点启动入口（simple-rust-actor）与独立 DI 集成测试（tests/）
     ├── common/                 # 公共内核：Actor / DI / GameClock / Nacos / Crypto / Mongo / Redis / gRPC
     │   ├── cfg/                # Luban 自动生成的 Rust 配置表 crate
@@ -210,6 +209,7 @@ SimpleRustActor/
     ├── center/                 # Center 匹配队列与房间总控服
     ├── room/                   # Room 纯内存五子棋对局服
     ├── insight/                # Insight 分布式运维控制台服务端
+    ├── insight_web/            # Vue 3 + Vite + TypeScript 分布式运维后台
     └── robot/                  # 独立加密 WebSocket 8 大场景端到端验收 CLI
 ```
 
@@ -262,7 +262,7 @@ npm install
 npm run dev
 
 # 分布式运维控制台（可选，默认端口 5174）
-cd insight_web
+cd server/insight_web
 npm install
 npm run dev
 ```

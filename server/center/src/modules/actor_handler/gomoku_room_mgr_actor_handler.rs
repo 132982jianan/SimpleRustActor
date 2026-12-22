@@ -12,10 +12,6 @@ use common::service::ActorHandler;
 pub struct GomokuRoomMgrActorHandler;
 
 impl ActorHandler for GomokuRoomMgrActorHandler {
-    fn name(&self) -> &'static str {
-        "GomokuRoomMgrActorHandler"
-    }
-
     fn register_handlers(&self, actorManager: &ActorManager) {
         let actorBinder = actorManager.serve::<GomokuRoomMgrActorId, GomokuRoomMgrActorState>();
 

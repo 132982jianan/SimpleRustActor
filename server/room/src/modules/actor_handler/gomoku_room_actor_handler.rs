@@ -16,10 +16,6 @@ pub struct GomokuRoomActorHandler {
 }
 
 impl ActorHandler for GomokuRoomActorHandler {
-    fn name(&self) -> &'static str {
-        "GomokuRoomActorHandler"
-    }
-
     fn register_handlers(&self, actorManager: &ActorManager) {
         let actorBinder = actorManager.serve::<GomokuRoomActorId, GomokuRoomActorState>();
 

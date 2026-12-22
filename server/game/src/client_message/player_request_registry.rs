@@ -176,10 +176,6 @@ impl Default for PlayerRequestRegistry {
 
 #[async_trait]
 impl Service for PlayerRequestRegistry {
-    fn name(&self) -> &'static str {
-        "PlayerRequestRegistry"
-    }
-
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Default
     }

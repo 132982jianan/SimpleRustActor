@@ -114,8 +114,4 @@ impl Default for ClusterInspectService {
 }
 
 #[async_trait]
-impl Service for ClusterInspectService {
-    fn name(&self) -> &'static str {
-        "ClusterInspectService"
-    }
-}
+impl Service for ClusterInspectService {}
