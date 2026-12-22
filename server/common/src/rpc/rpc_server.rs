@@ -140,9 +140,9 @@ impl RpcServer {
             ready: readyFlag.clone(),
         };
 
-        info!("RpcServer 正在启动并监听 gRPC: {}", socketAddress);
+        info!("RpcServer 正在独立 gRPC Runtime 启动并监听: {}", socketAddress);
 
-        let joinHandle = tokio::spawn(async move {
+        let joinHandle = crate::rpc::grpc_runtime_handle().spawn(async move {
             let serveResult = Server::builder()
                 .http2_keepalive_interval(Some(Duration::from_secs(30)))
                 .http2_keepalive_timeout(Some(Duration::from_secs(10)))

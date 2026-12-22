@@ -10,6 +10,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
+use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio::task::JoinHandle;
 use tracing::{error, warn};
@@ -46,11 +47,12 @@ struct ActorHandle {
     join_handle_slot: Arc<Mutex<Option<JoinHandle<()>>>>,
 }
 
-/// 同类 Actor 实例注册表与消息分发器（基于 DashMap + 独立 Tokio 任务邮箱）
+/// 同类 Actor 实例注册表与消息分发器（基于 DashMap + 独立 Tokio 任务邮箱，绑定业务 Runtime 与 gRPC Runtime 隔离）
 pub struct ActorGroup<Id: ActorId, S: ActorState> {
     actors: DashMap<Id, ActorHandle>,
     handlers: DashMap<TypeId, RegisteredHandler<Id, S>>,
     shutting_down: AtomicBool,
+    runtime_handle: Option<Handle>,
 }
 
 fn short_type_name<T: 'static>() -> &'static str {
@@ -78,6 +80,7 @@ impl<Id: ActorId, S: ActorState> ActorGroup<Id, S> {
             actors: DashMap::new(),
             handlers: DashMap::new(),
             shutting_down: AtomicBool::new(false),
+            runtime_handle: Handle::try_current().ok(),
         })
     }
 
@@ -217,11 +220,15 @@ impl<Id: ActorId, S: ActorState> ActorGroup<Id, S> {
 
                 let actorGroup = self.clone();
                 let spawnedActorId = actorId.clone();
-                let taskHandle = tokio::spawn(async move {
+                let spawnFuture = async move {
                     actorGroup
                         .run_actor_loop(spawnedActorId, initialState, mailboxReceiver)
                         .await;
-                });
+                };
+                let taskHandle = match &self.runtime_handle {
+                    Some(businessRuntimeHandle) => businessRuntimeHandle.spawn(spawnFuture),
+                    None => tokio::spawn(spawnFuture),
+                };
                 if let Ok(mut slotGuard) = joinHandleSlot.try_lock() {
                     *slotGuard = Some(taskHandle);
                 }

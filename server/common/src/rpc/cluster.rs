@@ -82,7 +82,7 @@ impl Cluster {
         Fut: Future<Output = Result<tonic::Response<R>, tonic::Status>> + Send + 'static,
     {
         let callOrigin = current_origin();
-        tokio::spawn(scope_origin(callOrigin, async move {
+        crate::rpc::grpc_runtime_handle().spawn(scope_origin(callOrigin, async move {
             let _ = Self::call_center(rpcCall).await;
         }));
     }
@@ -115,7 +115,7 @@ impl Cluster {
         Fut: Future<Output = Result<tonic::Response<R>, tonic::Status>> + Send + 'static,
     {
         let callOrigin = current_origin();
-        tokio::spawn(scope_origin(callOrigin, async move {
+        crate::rpc::grpc_runtime_handle().spawn(scope_origin(callOrigin, async move {
             let _ = Self::call_game(gameNodeId, rpcCall).await;
         }));
     }
@@ -132,7 +132,7 @@ impl Cluster {
         for gameNode in gameNodes {
             let rpcCallClone = sharedRpcCall.clone();
             let callOriginClone = callOrigin.clone();
-            tokio::spawn(scope_origin(callOriginClone, async move {
+            crate::rpc::grpc_runtime_handle().spawn(scope_origin(callOriginClone, async move {
                 let Some(grpcChannel) = NodeSubscriber::global().get_channel_for_node(&gameNode)
                 else {
                     return;
@@ -174,7 +174,7 @@ impl Cluster {
         Fut: Future<Output = Result<tonic::Response<R>, tonic::Status>> + Send + 'static,
     {
         let callOrigin = current_origin();
-        tokio::spawn(scope_origin(callOrigin, async move {
+        crate::rpc::grpc_runtime_handle().spawn(scope_origin(callOrigin, async move {
             let _ = Self::call_gomoku_room(roomNodeId, rpcCall).await;
         }));
     }
@@ -194,7 +194,7 @@ impl Cluster {
         for nodeInfo in allNodes {
             let rpcCallClone = sharedRpcCall.clone();
             let callOriginClone = callOrigin.clone();
-            joinHandles.push(tokio::spawn(scope_origin(callOriginClone, async move {
+            joinHandles.push(crate::rpc::grpc_runtime_handle().spawn(scope_origin(callOriginClone, async move {
                 let callResult = match NodeSubscriber::global().get_channel_for_node(&nodeInfo) {
                     Some(grpcChannel) => {
                         let daemonClient = Self::daemon_client(grpcChannel);

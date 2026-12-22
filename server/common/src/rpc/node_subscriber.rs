@@ -54,6 +54,7 @@ impl NodeSubscriber {
             }
         };
 
+        let _grpcGuard = crate::rpc::grpc_runtime_handle().enter();
         let grpcChannel = grpcEndpoint.connect_lazy();
         self.channels.insert(
             nodeKey,
