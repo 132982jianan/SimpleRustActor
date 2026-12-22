@@ -1,5 +1,6 @@
 use crate::client_message::PlayerRequestRegistry;
 use crate::modules::account::AccountService;
+use crate::modules::player::PlayerService;
 use crate::modules::session::actor::SessionActor;
 use common::di::{Inject, Injectable};
 use common::proto::proto::{
@@ -7,9 +8,9 @@ use common::proto::proto::{
     HeartBeatResp, LoginType, LogoutReason, MsgId,
 };
 use common::proto::rpc::{
-    AccountClientMsgAsk, AccountLoginAsk, AccountLogoutAsk, ActorAnswer, SessionClientMsgAsk,
-    SessionConnectedAsk, SessionDisconnectedAsk, SessionKickAnswer, SessionKickAsk,
-    SessionPushAnswer, SessionPushAsk, SessionShutdownAsk, SessionSyncGameTimeAsk,
+    AccountClientMsgAsk, AccountLoginAsk, AccountLogoutAsk, ActorAnswer, PlayerClientMsgAsk,
+    SessionClientMsgAsk, SessionConnectedAsk, SessionDisconnectedAsk, SessionKickAnswer,
+    SessionKickAsk, SessionPushAnswer, SessionPushAsk, SessionShutdownAsk, SessionSyncGameTimeAsk,
 };
 use common::time::GameClock;
 use tracing::{debug, info, warn};
@@ -22,9 +23,12 @@ pub struct SessionManager {
     // 玩家请求注册表：分发 Session 阶段的客户端协议（心跳与账号登录）
     #[inject]
     request_registry: Inject<PlayerRequestRegistry>,
-    // 账号领域服务：用于调用本机 AccountActor 登录占位、转发业务消息、心跳与登出清理
+    // 账号领域服务：用于调用本机 AccountActor 登录占位、选服阶段协议路由、心跳兜底与登出清理
     #[inject]
     account_service: Inject<AccountService>,
+    // 玩家领域服务：角色已登录后直接投递玩法上行消息与心跳至 PlayerActor，避免经过 AccountActor 中转
+    #[inject]
+    player_service: Inject<PlayerService>,
 }
 
 impl SessionManager {
@@ -98,7 +102,7 @@ impl SessionManager {
         );
     }
 
-    /// 处理客户端心跳保活请求，并转发至已登录 AccountActor
+    /// 处理客户端心跳保活请求，已进入角色时直投 PlayerActor，未选服前兜底经 AccountActor 转发
     pub async fn handle_heart_beat(
         &self,
         sessionActor: &mut SessionActor,
@@ -111,8 +115,11 @@ impl SessionManager {
         sessionState.write_client_message(&HeartBeatResp {
             server_time: GameClock::global().now_millis(),
         });
-        // 2. 若会话已绑定账号，异步转发心跳至 AccountActor 驱动跨天检查
-        if let Some(accountId) = sessionState.account_id.clone() {
+
+        // 2. 已进入角色时直接投递 PlayerActor 驱动跨天检查，否则在已登录账号时兜底走 AccountActor
+        if let Some(playerId) = sessionState.player_id {
+            self.player_service.post_player_actor_heartbeat(playerId);
+        } else if let Some(accountId) = sessionState.account_id.clone() {
             self.account_service
                 .post_account_actor_heartbeat(accountId, sessionState.session_id);
         }
@@ -130,7 +137,7 @@ impl SessionManager {
         Ok(ActorAnswer { ok: true })
     }
 
-    /// 处理客户端解密后的上行消息（Session 阶段直接路由，其余转发本机 AccountActor）
+    /// 处理客户端解密后的上行消息（Session 阶段直接路由；Account 阶段转 AccountActor；已登录角色的玩法协议直投 PlayerActor）
     pub async fn handle_client_msg(
         &self,
         sessionActor: &mut SessionActor,
@@ -159,6 +166,7 @@ impl SessionManager {
             return Ok(ActorAnswer { ok: false });
         };
         let sessionId = sessionState.session_id;
+        let playerId = sessionState.player_id;
         let Some(accountId) = sessionState.account_id.clone() else {
             warn!(
                 "未登录会话发送业务消息被忽略: sessionId={}, msgId={}",
@@ -168,7 +176,41 @@ impl SessionManager {
             return Ok(ActorAnswer { ok: true });
         };
 
-        // 3. 将业务消息异步转发至已绑定的 AccountActor 继续路由
+        // 3. 账号选服阶段协议（区服列表、选服进入游戏）投递至 AccountActor 串行处理
+        if self
+            .request_registry
+            .get_account(sessionClientMessageAsk.msg_id)
+            .is_some()
+        {
+            if sessionClientMessageAsk.msg_id == MsgId::MsgPlayerLoginReq as i32 {
+                if let Some(mutableState) = sessionActor.state_mut() {
+                    mutableState.player_id = None;
+                }
+            }
+            self.account_service
+                .post_account_actor_client_msg(AccountClientMsgAsk {
+                    account_id: accountId,
+                    session_id: sessionId,
+                    msg_id: sessionClientMessageAsk.msg_id,
+                    body: sessionClientMessageAsk.body,
+                });
+            return Ok(ActorAnswer { ok: true });
+        }
+
+        // 4. 已登录角色的玩法上行消息直接投递 PlayerActor（省去 AccountActor 中转）
+        if let Some(activePlayerId) = playerId {
+            self.player_service.post_player_actor_client_msg(
+                activePlayerId,
+                PlayerClientMsgAsk {
+                    session_id: sessionId,
+                    msg_id: sessionClientMessageAsk.msg_id,
+                    body: sessionClientMessageAsk.body,
+                },
+            );
+            return Ok(ActorAnswer { ok: true });
+        }
+
+        // 5. 选服登录响应尚未回传 SessionActor 时的极短并发窗口兜底经 AccountActor 排队保序
         self.account_service
             .post_account_actor_client_msg(AccountClientMsgAsk {
                 account_id: accountId,
