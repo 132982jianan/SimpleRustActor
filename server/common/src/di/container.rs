@@ -1,0 +1,159 @@
+use crate::service::{ActorHandler, Service};
+use anyhow::{anyhow, Result};
+use dashmap::DashMap;
+use once_cell::sync::Lazy;
+use std::any::{Any, TypeId};
+use std::sync::{Arc, RwLock};
+use tracing::info;
+
+/// 支持自动字段依赖注入的 Bean Trait（通常通过 `#[derive(Injectable)]` 自动实现）
+pub trait Injectable: Send + Sync + 'static {
+    fn inject(&self, container: &Container) -> Result<()>;
+}
+
+struct RegisteredBean {
+    type_name: &'static str,
+    injectable: Arc<dyn Injectable>,
+}
+
+/// 轻量级声明式自动依赖注入容器（对标 SimpleGoActor di.Container + Java Spring 字段注入）：
+/// - 各节点 `xxx_start.rs` 集中 `provide(...)` / `provide_service(...)` / `provide_actor_handler(...)` 登记全部单例；
+/// - `inject_all()` / `validate_wiring()` 一次性自动完成全部 `#[inject]` 字段注入与完整性校验（支持循环依赖）；
+/// - 统一托管 `Service` 三阶段有序启停与 `ActorHandler` 邮箱绑定。
+pub struct Container {
+    type_map: DashMap<TypeId, Arc<dyn Any + Send + Sync>>,
+    beans: RwLock<Vec<RegisteredBean>>,
+    services: RwLock<Vec<Arc<dyn Service>>>,
+    actor_handlers: RwLock<Vec<Arc<dyn ActorHandler>>>,
+}
+
+static GLOBAL_CONTAINER: Lazy<Container> = Lazy::new(Container::new);
+
+impl Container {
+    pub fn new() -> Self {
+        Self {
+            type_map: DashMap::new(),
+            beans: RwLock::new(Vec::new()),
+            services: RwLock::new(Vec::new()),
+            actor_handlers: RwLock::new(Vec::new()),
+        }
+    }
+
+    pub fn global() -> &'static Self {
+        &GLOBAL_CONTAINER
+    }
+
+    fn insert_bean<T: Send + Sync + 'static>(&self, inst: Arc<T>) {
+        let type_id = TypeId::of::<T>();
+        if self.type_map.contains_key(&type_id) {
+            panic!("di: 重复注册单例 Bean: {}", std::any::type_name::<T>());
+        }
+        self.type_map.insert(type_id, inst);
+    }
+
+    /// 注册无需字段注入的基础单例（如 ConfigModule、纯配置快照等）
+    pub fn provide_raw<T: Send + Sync + 'static>(&self, inst: Arc<T>) -> &Self {
+        self.insert_bean(inst);
+        self
+    }
+
+    /// 注册支持 `#[inject]` 自动字段注入的普通 Bean（Manager / Controller / RpcImpl 等）
+    pub fn provide<T: Injectable>(&self, inst: Arc<T>) -> &Self {
+        self.insert_bean(inst.clone());
+        self.beans.write().unwrap().push(RegisteredBean {
+            type_name: std::any::type_name::<T>(),
+            injectable: inst,
+        });
+        self
+    }
+
+    /// 注册带三阶段生命周期且支持 `#[inject]` 自动字段注入的 Service Bean
+    pub fn provide_service<T: Service + Injectable>(&self, inst: Arc<T>) -> &Self {
+        self.insert_bean(inst.clone());
+        self.beans.write().unwrap().push(RegisteredBean {
+            type_name: std::any::type_name::<T>(),
+            injectable: inst.clone(),
+        });
+        self.services.write().unwrap().push(inst);
+        self
+    }
+
+    /// 注册无外部依赖的纯基础设施 Service Bean
+    pub fn provide_raw_service<T: Service>(&self, inst: Arc<T>) -> &Self {
+        self.insert_bean(inst.clone());
+        self.services.write().unwrap().push(inst);
+        self
+    }
+
+    /// 注册支持 `#[inject]` 自动字段注入的 ActorHandler Bean
+    pub fn provide_actor_handler<T: ActorHandler + Injectable>(&self, inst: Arc<T>) -> &Self {
+        self.insert_bean(inst.clone());
+        self.beans.write().unwrap().push(RegisteredBean {
+            type_name: std::any::type_name::<T>(),
+            injectable: inst.clone(),
+        });
+        self.actor_handlers.write().unwrap().push(inst);
+        self
+    }
+
+    /// 注册额外的非容器注册单例并立即对其执行字段注入（适用于 RequestHandler 等只读组件）
+    pub fn register_injectable<T: Injectable>(&self, inst: Arc<T>) -> &Self {
+        self.beans.write().unwrap().push(RegisteredBean {
+            type_name: std::any::type_name::<T>(),
+            injectable: inst,
+        });
+        self
+    }
+
+    /// 按类型解析已注册 Bean
+    pub fn resolve<T: Send + Sync + 'static>(&self) -> Result<Arc<T>> {
+        let entry = self
+            .type_map
+            .get(&TypeId::of::<T>())
+            .ok_or_else(|| anyhow!("missing bean of type {}", std::any::type_name::<T>()))?;
+        entry
+            .value()
+            .clone()
+            .downcast::<T>()
+            .map_err(|_| anyhow!("type mismatch for bean {}", std::any::type_name::<T>()))
+    }
+
+    /// 强获取已注册 Bean（未注册则 panic）
+    pub fn must_get<T: Send + Sync + 'static>(&self) -> Arc<T> {
+        self.resolve::<T>()
+            .unwrap_or_else(|e| panic!("di: {e}"))
+    }
+
+    /// 扫描全部已注册 Bean 并一次性执行 `#[inject]` 自动依赖注入与完整性校验
+    pub fn inject_all(&self) -> Result<()> {
+        let beans = self.beans.read().unwrap();
+        for bean in beans.iter() {
+            bean.injectable
+                .inject(self)
+                .map_err(|e| anyhow!("Bean {} 依赖注入失败: {e}", bean.type_name))?;
+        }
+        info!("DI 容器全量自动依赖注入与装配校验通过，共装配 {} 个 Injectable Bean", beans.len());
+        Ok(())
+    }
+
+    /// 供单元测试调用的纯装配校验入口（不启动网络与数据库）
+    pub fn validate_wiring(&self) -> Result<()> {
+        self.inject_all()
+    }
+
+    pub fn ordered_services(&self) -> Vec<Arc<dyn Service>> {
+        let mut list = self.services.read().unwrap().clone();
+        list.sort_by_key(|s| s.order());
+        list
+    }
+
+    pub fn actor_handlers(&self) -> Vec<Arc<dyn ActorHandler>> {
+        self.actor_handlers.read().unwrap().clone()
+    }
+}
+
+impl Default for Container {
+    fn default() -> Self {
+        Self::new()
+    }
+}

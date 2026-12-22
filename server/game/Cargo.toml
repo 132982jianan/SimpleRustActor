@@ -1,0 +1,17 @@
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+common.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+anyhow.workspace = true
+bson.workspace = true
+dashmap.workspace = true
+prost.workspace = true
+axum.workspace = true
+tonic.workspace = true
+tracing.workspace = true

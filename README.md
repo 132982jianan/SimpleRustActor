@@ -1,0 +1,309 @@
+<div align="center">
+
+# SimpleRustActor · 清风棋亭
+
+**基于 Rust + Tokio 组合式 Actor 模型的分布式实时游戏服务端框架与经典五子棋全栈开源项目**
+
+[![Rust](https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Tokio](https://img.shields.io/badge/Tokio-Async%20Actor-000000?logo=rust&logoColor=white)](https://tokio.rs/)
+[![Tonic gRPC](https://img.shields.io/badge/Tonic%20gRPC%20%2B%20Prost-Protobuf%203-4285F4)](https://github.com/hyperium/tonic)
+[![Axum](https://img.shields.io/badge/Axum-0.8%20WS%20%2F%20HTTP-2E7D32)](https://github.com/tokio-rs/axum)
+[![Vue 3](https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Docker Compose](https://img.shields.io/badge/Docker%20Compose-10%20Containers-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+
+一款可直接在本机一键拉起 **10 容器微服务集群**、单业务节点常驻内存仅 **~9–10 MB** 的生产级 Rust 游戏服务端架构实战项目。<br/>
+完整涵盖 **声明式 `#[derive(Injectable)]` 依赖注入容器**、**组合式 Tokio Actor 并发框架**、**RSA/AES 加密 WebSocket 长连接**、**经典 15×15 五子棋匹配/对弈/房聊/跨服无感重连/72 逻辑小时棋谱回放**、**每日限购商城**、**Redis ZSet 双维度排行榜**、**分布式逻辑时钟运维台**、**自包含 Luban 4.11 配置热重载** 与 **全链路加密验收机器人 CLI**。
+
+</div>
+
+> [!IMPORTANT]
+> ### 🔥 欢迎加入技术交流 QQ 群
+>
+> [![点击一键加入 QQ 交流群](https://img.shields.io/badge/%E7%82%B9%E5%87%BB%E4%B8%80%E9%94%AE%E5%8A%A0%E5%85%A5%20QQ%20%E4%BA%A4%E6%B5%81%E7%BE%A4-1134247984-FF5722?style=for-the-badge&logo=qq&logoColor=white&labelColor=12B7F5)](https://qm.qq.com/q/JaZyZ28ywW)
+> &nbsp;
+> ![作者 QQ](https://img.shields.io/badge/%E4%BD%9C%E8%80%85%20QQ-1072772483-24292F?style=for-the-badge&logo=qq&logoColor=white&labelColor=EB1923)
+>
+> - **官方 QQ 交流群**：**[👉 点击这里一键加入「SimpleKtActor分布式游戏服务器」（群号：`1134247984`）](https://qm.qq.com/q/JaZyZ28ywW)**
+> - **作者 QQ**：**`1072772483`**（欢迎交流游戏服务端架构、Rust Actor 模型设计与本地部署问题）
+
+<div align="center">
+  <img src="docs/images/05-gomoku-match.jpg" alt="清风棋亭经典五子棋实时对弈与房间聊天" width="94%" />
+  <br/>
+  <sub>清风棋亭 · 经典 15×15 五子棋：双人跨 Game 匹配开房、实时落子广播、近 50 条房间聊天、求和/认输与跨服断线不断负重连</sub>
+</div>
+
+---
+
+## 目录
+
+- [核心技术亮点](#核心技术亮点)
+- [集群运行实景（单节点 ~9–10 MB 内存）](#集群运行实景单节点-910-mb-内存)
+- [游戏客户端实机截图](#游戏客户端实机截图)
+  - [1. 登录接入与游戏大厅](#1-登录接入与游戏大厅)
+  - [2. 快速匹配、实时对弈与终局结算](#2-快速匹配实时对弈与终局结算)
+  - [3. 商城、双维度排行榜与 72 小时棋谱回放](#3-商城双维度排行榜与-72-小时棋谱回放)
+- [系统架构与五类节点设计](#系统架构与五类节点设计)
+- [项目目录总览](#项目目录总览)
+- [全栈技术选型](#全栈技术选型)
+- [5 分钟本地跑通全集群](#5-分钟本地跑通全集群)
+- [独立加密 WebSocket 验收机器人 CLI](#独立加密-websocket-验收机器人-cli)
+- [二次开发指南](#二次开发指南)
+
+---
+
+## 核心技术亮点
+
+- **极低资源占用的 Rust + Tokio 组合式 Actor 引擎**：
+  - 每个业务 Actor（`SessionActor` / `AccountActor` / `PlayerActor` / `GomokuMatchActor` / `GomokuRoomMgrActor` / `GomokuRoomActor`）独占内存状态并通过有界 Tokio `mpsc` 邮箱串行消费，**业务层零 `Mutex`、零 Redis 分布式锁**。
+  - 单一二进制（`simple-rust-actor`）在 `debian:bookworm-slim` 中运行，**单个微服务节点常驻内存仅 9–10 MB，空载 CPU < 0.05%**。
+- **声明式依赖注入（`#[derive(Injectable)]` + `#[inject]`）与严格分层**：
+  - 通过自研过程宏 `di_macros` 与零 `unsafe` 的 `OnceLock<Arc<T>>` 容器实现声明式字段注入，原生支持循环依赖与独立集成测试装配校验（`server/server/tests/di_wiring_test.rs`）。
+  - 严格遵循 **`Handler -> Service -> Manager / ProtoManager`** 领域分层：17 个客户端请求处理器基于泛型 `PlayerRequestHandler<Req>` 仅保留单行路由；协议组装统一收口至 `XxxProtoManager`；下行发包通过 `ClientMessage` 编译期自动推导 `MsgId`（`player_service.post_to_client(playerState, &resp)`）。
+- **五类节点微服务集群与端口自增**：
+  - `Portal`、`Game (×N)`、`Center`、`Room (×N)`、`Insight` 共享统一二进制，通过 `--kind` 与 `--id` 启动并按 `id - 1` 自动递增对外/内部 RPC 端口，依托 **rnacos** 实现服务发现与水平扩展。
+- **全链路 Protobuf + RSA/AES 加密长连接 + 显式 gRPC**：
+  - 客户端与 `Game` 基于 Axum WebSocket + `varint32` 分帧 + **RSA-1024 密钥交换 + AES-128-ECB/PKCS7 全帧加密** + Protobuf；服务端节点间基于 Tonic gRPC 与连接池（`Cluster::call_* / post_*`）显式通信。
+- **生产级对局与数据一致性闭环**：
+  - **跨服账号互斥**：MongoDB 原子条件更新占位 + 跨 `Game` RPC 顶号互踢 + 节点失联 1 分钟自动过期释放。
+  - **纯内存房间 + 跨 Game 无感重连**：`Room` 节点纯内存承载对局，断线不判负、重连可落到任意 `Game` 节点并瞬间恢复全量棋盘与房聊历史；终局异步归档 72 逻辑小时棋谱并回写双方 `Game`（离线直写 MongoDB + Redis 兜底）。
+  - **分布式逻辑时钟（`GameClock`）与 Luban 4.11 热重载**：支持通过 `Insight` 运维台全服快进/重置逻辑时钟（含重置前过期棋谱彻底清理防复活）与一键热刷新策划配置表。
+
+---
+
+## 集群运行实景（单节点 ~9–10 MB 内存）
+
+执行 `deploy\start.bat` 后，按 `infra -> center -> room/game -> portal/insight` 四阶段拉起全部 10 个容器。实测 7 个 Rust 业务节点各自仅占 **9–10 MB 内存**，全集群（含 MongoDB、Redis、rnacos）总内存约 **146 MB**：
+
+<div align="center">
+  <img src="docs/images/01-docker-cluster.png" alt="Docker Desktop 10 容器集群实时资源监控" width="96%" />
+  <br/>
+  <sub>Docker Compose 10 容器集群实时状态：rnacos / redis / mongodb / center / game1-2 / room1-2 / portal / insight 全部绿色在线，各 Rust 节点内存稳定在 9–10 MB</sub>
+</div>
+
+---
+
+## 游戏客户端实机截图
+
+### 1. 登录接入与游戏大厅
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/02-login.jpg" alt="登录界面" width="100%" />
+      <br/>
+      <sub><b>登录接入</b>：向 Portal 轮询获取 Game WS 地址，自动完成 RSA/AES 加密握手与跨服账号占位</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/03-lobby.jpg" alt="游戏大厅" width="100%" />
+      <br/>
+      <sub><b>清风棋亭大厅</b>：顶部实时显示分布式逻辑时钟、欢乐豆、竞技积分与战绩，底部直达商城/双榜/棋谱回放</sub>
+    </td>
+  </tr>
+</table>
+
+### 2. 快速匹配、实时对弈与终局结算
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/04-matching.jpg" alt="快速匹配排队" width="100%" />
+      <br/>
+      <sub><b>快速匹配排队</b>：PlayerActor 串行预扣 50 豆入队（1000 → 950），支持随时取消并确认移出后全额退豆</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/05-gomoku-match.jpg" alt="15x15 五子棋对弈与房聊" width="100%" />
+      <br/>
+      <sub><b>实时对弈与房间聊天</b>：15×15 标准棋盘、最新落子红点标识、双方在线状态、求和/认输与近 50 条房聊</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/images/06-game-over.png" alt="五子连珠终局结算" width="76%" />
+      <br/>
+      <sub><b>终局结算弹窗</b>：五子连珠即时判胜，异步回写双方积分（胜 +10 / 负 -10）、持久化主档并刷新 Redis 排行榜</sub>
+    </td>
+  </tr>
+</table>
+
+### 3. 商城、双维度排行榜与 72 小时棋谱回放
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/07-shop.jpg" alt="棋亭商城" width="100%" />
+      <br/>
+      <sub><b>棋亭商城</b>：按 <code>Asia/Shanghai</code> 逻辑日限购，支持每日免费领 200 豆与模拟购豆，Luban 热重载即时生效</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/08-rank.jpg" alt="全服双维度排行榜" width="100%" />
+      <br/>
+      <sub><b>全服双维度排行榜</b>：基于 Redis ZSet（同分先达优先编码），支持竞技积分榜与欢乐豆榜实时切换</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/images/09-replay.png" alt="72 逻辑小时五子棋棋谱回放" width="76%" />
+      <br/>
+      <sub><b>72 逻辑小时棋谱回放</b>：持久化记录每一手落子与求和事件，支持自动播放、暂停、单步前进/后退与直达终局</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 系统架构与五类节点设计
+
+```mermaid
+flowchart LR
+    Client["Vue 3 玩家端<br/>(client/)"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
+    Client <-->|WS RSA/AES + Protobuf| Game["Game 逻辑接入服 ×2<br/>:20100 / :20101"]
+    InsightWeb["Vue 3 运维台<br/>(insight_web/)"] -->|HTTP /api/*| Insight["Insight 运维服<br/>:20900"]
+
+    Game <-->|gRPC| Center["Center 中心匹配/路由服<br/>:21300"]
+    Game <-->|gRPC| Room["Room 纯内存对局服 ×2<br/>:21400 / :21401"]
+    Center <-->|gRPC| Room
+    Insight -->|DaemonRpc 调时/热更/巡检| Game
+    Insight -->|DaemonRpc| Center
+    Insight -->|DaemonRpc| Room
+
+    Game --> Mongo[("MongoDB 5.0")]
+    Game --> Redis[("Redis 7.0")]
+    Room --> Mongo
+    Room --> Redis
+    Center --> Mongo
+    Portal -.服务发现.-> Nacos[("rnacos")]
+    Game -.注册/订阅.-> Nacos
+    Center -.注册/订阅.-> Nacos
+    Room -.注册/订阅.-> Nacos
+    Insight -.注册/订阅.-> Nacos
+```
+
+| 节点类型 | 实例数 | 默认端口（对外 / 内部 gRPC） | 核心职责 |
+| --- | --- | --- | --- |
+| **`portal`** | 1 | HTTP `20000` / gRPC `21000` | 订阅 Nacos `Game` 列表，提供 `/game` 轮询寻址与 `/health` 全集群就绪检查 |
+| **`game`** | 2（可水平扩展） | WS `20100~20101` / gRPC `21200~21201` | 加密 WebSocket 接入、账号跨服占位互踢、`PlayerActor` 主档与 5 分钟脏存盘、商城、双榜、棋谱查询 |
+| **`center`** | 1 | gRPC `21300` | 全局 FIFO 五子棋匹配队列、轮询选房与房间归属路由、过期棋谱定时/调时清理 |
+| **`room`** | 2（可水平扩展） | gRPC `21400~21401` | 纯内存 15×15 五子棋对局权威裁判、房聊缓存、跨 Game 断线重连恢复、终局棋谱归档与结算回调 |
+| **`insight`** | 1 | HTTP `20900` / gRPC `21500` | 分布式逻辑时钟推进/重置、全集群节点健康/负载巡检、一键 Luban 配置热重载 |
+
+---
+
+## 项目目录总览
+
+```text
+SimpleRustActor/
+├── biz/                        # 架构设计文档（01_SimpleRustActor框架与经典五子棋架构设计.md）
+├── client/                     # Vue 3 + Vite + TypeScript + Pinia 玩家端（清风棋亭）
+├── insight_web/                # Vue 3 + Vite + TypeScript 分布式运维后台
+├── docs/images/                # README 实机运行截图
+├── protobuf/                   # 客户端（8 个）与服务端内部 RPC（5 个）Protobuf 定义 + 导出协议.bat
+├── excel/                      # 自包含 Luban 4.11 + 6 张策划配置表 + 导出配置.bat
+├── deploy/                     # Docker Compose 10 容器编排、Dockerfile.builder、.env.example、start.bat、stop.bat
+└── server/                     # Rust Cargo Workspace（10 crates）
+    ├── server/                 # 统一多节点启动入口（simple-rust-actor）与独立 DI 集成测试（tests/）
+    ├── common/                 # 公共内核：Actor / DI / GameClock / Nacos / Crypto / Mongo / Redis / gRPC
+    │   ├── cfg/                # Luban 自动生成的 Rust 配置表 crate
+    │   ├── di_macros/          # #[derive(Injectable)] 与 #[inject] 声明式依赖注入过程宏
+    │   └── resources/          # 节点基础配置（conf/）与导出的策划 JSON（config/json/）
+    ├── portal/                 # Portal 入口路由服
+    ├── game/                   # Game 逻辑与接入服（Session / Account / Player / Shop / Rank / Chat / Gomoku）
+    ├── center/                 # Center 匹配队列与房间总控服
+    ├── room/                   # Room 纯内存五子棋对局服
+    ├── insight/                # Insight 分布式运维控制台服务端
+    └── robot/                  # 独立加密 WebSocket 8 大场景端到端验收 CLI
+```
+
+---
+
+## 全栈技术选型
+
+| 层级 | 技术栈 |
+| --- | --- |
+| **服务端语言与运行时** | Rust 1.88+ · Tokio 1.44（纯异步无阻塞） |
+| **网络与 RPC 通信** | Axum 0.8（HTTP / WebSocket）· Tonic 0.12（gRPC + 反射）· Prost 0.13（Protobuf） |
+| **传输安全** | 纯 Rust `rsa` + `aes` + `ecb`（RSA-1024 密钥交换 + AES-128-ECB/PKCS7 帧加密） |
+| **数据与服务治理** | MongoDB 5.0（`mongodb 3.2` + `rustls`）· Redis 7.0（`redis 0.27`）· rnacos（`nacos-sdk 0.4`） |
+| **配置表管线** | Luban 4.11（自包含 .NET 8，支持无 .NET 环境自动降级 Docker 导出）· `arc-swap` 无锁热重载 |
+| **前端与运维台** | Vue 3 · Vite 6 · TypeScript 5 · Pinia · `protobufjs` · `node-forge` |
+| **容器化与编排** | Docker Compose · 多阶段依赖有序起服 + 纯 `SIGTERM` 逆序优雅停服 |
+
+---
+
+## 5 分钟本地跑通全集群
+
+### 前置依赖
+- **Docker Desktop**（已启动，无需本机安装 Rust 工具链，编译全部在 `simple-rust-actor-builder:local` 容器内完成）
+- **Node.js 20+**（用于本地运行 Vue 3 玩家端与运维台）
+
+### 1. 一键编译并启动 10 容器服务端集群
+
+```bat
+cd deploy
+copy .env.example .env
+start.bat
+```
+
+启动完成后输出：
+- Portal 入口：`http://127.0.0.1:20000/health`（应返回 `centerCount=1, roomCount=2, gameCount=2`）
+- Insight 运维：`http://127.0.0.1:20900/api/game-time`
+- rnacos 控制台：`http://127.0.0.1:30848`
+
+> 优雅停服（按 `portal/insight -> game/room -> center -> infra` 逆序发送 `SIGTERM` 并等待刷盘退出）：
+> ```bat
+> deploy\stop.bat
+> ```
+
+### 2. 启动玩家客户端与运维台
+
+```bash
+# 玩家客户端（默认端口 5173，打开两个浏览器窗口即可双人对弈）
+cd client
+npm install
+npm run dev
+
+# 分布式运维控制台（可选，默认端口 5174）
+cd insight_web
+npm install
+npm run dev
+```
+
+---
+
+## 独立加密 WebSocket 验收机器人 CLI
+
+仓库内置独立端到端验收工具 `server/robot`，模拟真实加密 WebSocket 客户端一键验证全部 8 大核心场景：
+
+```bat
+docker run --rm --network deploy_default ^
+  -v "%cd%\deploy\data\gameserver\bin:/bin_dir" ^
+  swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:bookworm-slim ^
+  /bin_dir/robot --portal http://portal:20000 --insight http://insight:20900 ^
+  --game1-ws ws://game1:20100/ws --game2-ws ws://game2:20101/ws
+```
+
+覆盖场景：
+1. Portal `/health` 就绪检查与双 Game 轮询寻址
+2. 跨 Game MongoDB 原子账号占位与顶号互踢
+3. 商城每日免费领豆、上海逻辑日限购校验与模拟购豆
+4. 匹配预扣 50 豆与取消匹配全额退豆
+5. 跨 Game 双人匹配、房间聊天、跨 Game 断线不断负与重连恢复（棋盘 + 房聊）、求和拒绝、五子连珠终局结算
+6. Redis ZSet 竞技积分榜与欢乐豆榜实时校验
+7. 72 逻辑小时历史棋谱列表与完整逐手回放
+8. Insight 7 节点巡检、全集群 Luban 热重载、逻辑时钟快进 73h 过期与重置清零防复活
+
+---
+
+## 二次开发指南
+
+- **修改策划配置表**：编辑 `excel/Excels/*.xlsx` 后双击运行 `excel\导出配置.bat`，即可同步生成服务端 Rust 代码/JSON 与前端 TS/JSON，并通过运维台一键热重载生效。
+- **新增客户端协议**：在 `protobuf/client/*.proto` 中按「`Req` 奇数、`Resp/Push` 偶数」规范定义消息 -> 运行 `protobuf\导出协议.bat` 更新前端协议 -> 在 `server/common/src/proto/mod.rs` 补充 `ClientRequest` / `ClientMessage` 映射 -> 新增 `Handler -> Service -> Manager / ProtoManager` 并在对应 `xxx_start.rs` 注册至 DI 容器即可。
+- **运行 DI 装配测试**：
+  ```bat
+  docker run --rm -v "%cd%:/workspace" -w /workspace/server simple-rust-actor-builder:local bash -c "cargo test --workspace"
+  ```
+
+---
+
+## License
+
+欢迎 Star、Fork 与技术交流，如有架构设计或本地部署问题欢迎提 Issue！

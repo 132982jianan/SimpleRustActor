@@ -1,0 +1,9 @@
+use anyhow::Result;
+use std::sync::Arc;
+
+/// Luban 策划配置模块热更新接收接口（各模块内部用 ArcSwap 维护无锁快照）
+pub trait ConfigModule: Send + Sync + 'static {
+    fn name(&self) -> &'static str;
+    fn validate(&self, tables: &cfg::Tables) -> Result<()>;
+    fn apply(&self, tables: &Arc<cfg::Tables>);
+}

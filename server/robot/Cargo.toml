@@ -1,0 +1,26 @@
+[package]
+name = "robot"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "robot"
+path = "src/main.rs"
+
+[dependencies]
+common.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+prost.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rsa.workspace = true
+aes.workspace = true
+ecb.workspace = true
+rand.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

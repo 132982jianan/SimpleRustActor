@@ -1,0 +1,21 @@
+# Rust 构建产物
+server/target/
+
+# 前端依赖与打包产物
+client/node_modules/
+client/dist/
+insight_web/node_modules/
+insight_web/dist/
+
+# Docker 运行期挂载数据、日志与本机环境文件
+deploy/data/
+deploy/.env
+
+# 编辑器与系统临时文件
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+~$*.xlsx

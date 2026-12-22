@@ -1,0 +1,132 @@
+use crate::modules::player::actor::PlayerActor;
+use crate::modules::player::PlayerService;
+use crate::modules::rank::manager::RankProtoManager;
+use common::db::DbPlayer;
+use common::di::{Inject, Injectable};
+use common::modules::rank::{RankConfigModule, RankPlayerMeta, RankRedisManager};
+use common::proto::proto::{ErrorCode, RankListReq, RankType};
+use tracing::warn;
+
+/*
+ 功能：双维度排行榜管理器（负责 Redis ZSet 排行榜读写与玩家元数据刷新）。
+ */
+#[derive(Default, Injectable)]
+pub struct RankManager {
+    // 玩家领域服务：用于向玩家客户端发送排行榜查询响应
+    #[inject]
+    player_service: Inject<PlayerService>,
+    // 排行榜协议组装管理器：将 Redis 排行条目与元数据组装为客户端响应协议
+    #[inject]
+    rank_proto_manager: Inject<RankProtoManager>,
+    // 排行榜配置模块：读取积分榜与豆子榜的 Redis Key 与 TopN 限制配置
+    #[inject]
+    rank_config: Inject<RankConfigModule>,
+    // 排行榜 Redis 管理器：读写排行榜 ZSet 分数与玩家元数据 Hash
+    #[inject]
+    rank_redis_manager: Inject<RankRedisManager>,
+}
+
+impl RankManager {
+    pub async fn sync_player_ranks(&self, dbPlayer: &DbPlayer) {
+        let playerMeta = RankPlayerMeta {
+            player_id: dbPlayer.player_id,
+            nickname: dbPlayer.nickname.clone(),
+            avatar_id: dbPlayer.avatar_id,
+            frame_id: dbPlayer.frame_id,
+        };
+        if let Err(error) = self.rank_redis_manager.update_player_meta(&playerMeta).await {
+            warn!("刷新排行榜玩家元数据失败: {:?}", error);
+        }
+        if let Some(scoreRankConfig) = self.rank_config.get_by_rank_type(RankType::RankScore) {
+            if let Err(error) = self
+                .rank_redis_manager
+                .update_rank_score(
+                    &scoreRankConfig.redis_key,
+                    dbPlayer.player_id,
+                    dbPlayer.score as i64,
+                )
+                .await
+            {
+                warn!("刷新积分榜 ZSet 失败: {:?}", error);
+            }
+        }
+        if let Some(beansRankConfig) = self.rank_config.get_by_rank_type(RankType::RankBeans) {
+            if let Err(error) = self
+                .rank_redis_manager
+                .update_rank_score(&beansRankConfig.redis_key, dbPlayer.player_id, dbPlayer.beans)
+                .await
+            {
+                warn!("刷新豆子榜 ZSet 失败: {:?}", error);
+            }
+        }
+    }
+
+    pub async fn handle_rank_list(&self, playerActor: &mut PlayerActor, rankListReq: RankListReq) {
+        let Some(playerState) = playerActor.state() else {
+            return;
+        };
+        let rankType = match RankType::try_from(rankListReq.rank_type).unwrap_or(RankType::RankScore)
+        {
+            RankType::RankBeans => RankType::RankBeans,
+            _ => RankType::RankScore,
+        };
+        let Some(rankConfig) = self.rank_config.get_by_rank_type(rankType) else {
+            let errorResp = self
+                .rank_proto_manager
+                .build_rank_list_error_resp(ErrorCode::ErrServerBusy, rankType);
+            self.player_service.post_to_client(playerState, &errorResp);
+            return;
+        };
+
+        let entryLimit = if rankListReq.top_n <= 0 {
+            rankConfig.default_limit
+        } else {
+            rankListReq.top_n.min(rankConfig.max_limit)
+        } as usize;
+
+        let rankStandings = match self
+            .rank_redis_manager
+            .get_top_rank(&rankConfig.redis_key, entryLimit)
+            .await
+        {
+            Ok(standings) => standings,
+            Err(error) => {
+                warn!("读取排行榜失败: {:?}", error);
+                let errorResp = self
+                    .rank_proto_manager
+                    .build_rank_list_error_resp(ErrorCode::ErrServerBusy, rankType);
+                self.player_service.post_to_client(playerState, &errorResp);
+                return;
+            }
+        };
+
+        let playerIds: Vec<i64> = rankStandings
+            .iter()
+            .map(|standing| standing.player_id)
+            .collect();
+        let playerMetaMap = self
+            .rank_redis_manager
+            .get_rank_metas(&playerIds)
+            .await
+            .unwrap_or_default();
+
+        let rankEntries = self
+            .rank_proto_manager
+            .build_rank_entries(rankStandings, &playerMetaMap);
+        let myRank = self
+            .rank_redis_manager
+            .get_player_rank(&rankConfig.redis_key, playerState.player.player_id)
+            .await
+            .unwrap_or(0);
+        let myScore = match rankType {
+            RankType::RankBeans => playerState.player.beans,
+            _ => playerState.player.score as i64,
+        };
+
+        let rankListResp = self
+            .rank_proto_manager
+            .build_rank_list_resp(rankType, rankEntries, myRank, myScore);
+        self.player_service
+            .post_to_client(playerState, &rankListResp);
+    }
+}

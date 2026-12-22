@@ -1,0 +1,49 @@
+[package]
+name = "common"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tokio.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+dashmap.workspace = true
+arc-swap.workspace = true
+once_cell.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+prost.workspace = true
+prost-types.workspace = true
+tonic.workspace = true
+tonic-health.workspace = true
+tonic-reflection.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+http.workspace = true
+axum.workspace = true
+mongodb.workspace = true
+bson.workspace = true
+redis.workspace = true
+nacos-sdk.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+rsa.workspace = true
+aes.workspace = true
+ecb.workspace = true
+rand.workspace = true
+bytes.workspace = true
+sysinfo.workspace = true
+reqwest.workspace = true
+uuid.workspace = true
+cfg.workspace = true
+di_macros.workspace = true
+
+[build-dependencies]
+tonic-build.workspace = true
+protoc-bin-vendored.workspace = true

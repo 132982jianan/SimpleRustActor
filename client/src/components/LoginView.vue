@@ -1,0 +1,36 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useGameStore } from '../stores/gameStore'
+
+const store = useGameStore()
+const name = ref('棋客_' + Math.floor(1000 + Math.random() * 9000))
+const portal = ref('')
+
+function onSubmit() {
+  store.login(name.value, portal.value)
+}
+</script>
+
+<template>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="brand-badge">SimpleRustActor · Tokio Actor 集群</div>
+      <h1 class="brand-title">清风棋亭 · 经典五子棋</h1>
+      <p class="brand-sub">RSA/AES 加密长连接 · 15×15 无禁手 · 跨服无感重连</p>
+
+      <form class="login-form" @submit.prevent="onSubmit">
+        <label class="field">
+          <span>棋手账号名（调试登录）</span>
+          <input v-model="name" type="text" maxlength="32" placeholder="输入任意账号名即可建档" required />
+        </label>
+        <label class="field">
+          <span>Portal 地址（留空默认走代理 /game）</span>
+          <input v-model="portal" type="text" placeholder="例如 http://127.0.0.1:20000" />
+        </label>
+        <button class="btn-primary btn-lg" type="submit" :disabled="store.loading">
+          {{ store.loading ? '正在握手并进入 1 服...' : '进入 1 服棋亭' }}
+        </button>
+      </form>
+    </div>
+  </div>
+</template>

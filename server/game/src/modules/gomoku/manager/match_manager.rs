@@ -1,0 +1,212 @@
+use crate::modules::gomoku::manager::GomokuProtoManager;
+use crate::modules::player::actor::PlayerActor;
+use crate::modules::player::manager::PlayerManager;
+use crate::modules::player::PlayerService;
+use crate::modules::rank::RankService;
+use common::context::NodeContext;
+use common::di::{Inject, Injectable};
+use common::modules::room::RoomConfigModule;
+use common::proto::proto::ErrorCode;
+use common::proto::rpc::{
+    CenterCancelGomokuMatchAsk, CenterJoinGomokuMatchAsk, GameGomokuMatchSuccessAnswer,
+    GameGomokuMatchSuccessAsk,
+};
+use common::rpc::Cluster;
+use tracing::info;
+
+/*
+ 功能：五子棋匹配与无锁入场豆预扣/回滚管理器（在 PlayerActor 邮箱串行执行）。
+ */
+#[derive(Default, Injectable)]
+pub struct GomokuMatchManager {
+    // 玩家领域服务：用于向玩家客户端发送匹配响应、匹配成功推送与资产变动同步
+    #[inject]
+    player_service: Inject<PlayerService>,
+    // 五子棋协议组装管理器：统一构建匹配开始/取消响应与匹配成功推送协议
+    #[inject]
+    gomoku_proto_manager: Inject<GomokuProtoManager>,
+    // 房间配置模块：读取每局五子棋匹配入场费配置（match_entry_fee）
+    #[inject]
+    room_config: Inject<RoomConfigModule>,
+    // 排行榜领域服务：预扣或退还入场豆后同步玩家豆子榜排名
+    #[inject]
+    rank_service: Inject<RankService>,
+}
+
+impl GomokuMatchManager {
+    pub async fn handle_match_start(&self, playerActor: &mut PlayerActor) {
+        let Some(playerState) = playerActor.state_mut() else {
+            return;
+        };
+        if playerState.room_id > 0 {
+            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                ErrorCode::MatchAlreadyInRoom as i32,
+                playerState.player.beans,
+                0,
+            );
+            self.player_service
+                .post_to_client(playerState, &matchStartResp);
+            return;
+        }
+        if playerState.matching {
+            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                ErrorCode::MatchAlreadyInQueue as i32,
+                playerState.player.beans,
+                0,
+            );
+            self.player_service
+                .post_to_client(playerState, &matchStartResp);
+            return;
+        }
+
+        let matchEntryFee = self.room_config.get().match_entry_fee;
+        if playerState.player.beans < matchEntryFee {
+            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                ErrorCode::BeanNotEnough as i32,
+                playerState.player.beans,
+                0,
+            );
+            self.player_service
+                .post_to_client(playerState, &matchStartResp);
+            return;
+        }
+
+        // 先在 PlayerActor 内预扣入场豆并标记排队，再调用 Center（失败或超时原地全额回滚）
+        playerState.player.beans -= matchEntryFee;
+        playerState.matching = true;
+        let playerBrief = playerState.player.to_brief(true);
+        let selfGameNodeId = NodeContext::node_id().id();
+
+        let joinMatchAnswer = Cluster::call_center(move |mut client| async move {
+            client
+                .join_gomoku_match(Cluster::request(CenterJoinGomokuMatchAsk {
+                    brief: Some(playerBrief),
+                    game_node_id: selfGameNodeId,
+                }))
+                .await
+        })
+        .await;
+
+        match joinMatchAnswer {
+            Some(answer) if answer.code == ErrorCode::ErrOk as i32 => {
+                playerState.mark_dirty();
+                PlayerManager::flush_player(playerState).await;
+                self.rank_service
+                    .sync_player_ranks(&playerState.player)
+                    .await;
+                let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                    ErrorCode::ErrOk as i32,
+                    playerState.player.beans,
+                    answer.queue_size,
+                );
+                self.player_service
+                    .post_to_client(playerState, &matchStartResp);
+                self.player_service.post_player_info_sync(playerState);
+            }
+            otherAnswer => {
+                // 全额回滚入场豆
+                playerState.player.beans += matchEntryFee;
+                playerState.matching = false;
+                let errorCode = otherAnswer
+                    .map(|answer| answer.code)
+                    .unwrap_or(ErrorCode::ErrServerBusy as i32);
+                let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                    errorCode,
+                    playerState.player.beans,
+                    0,
+                );
+                self.player_service
+                    .post_to_client(playerState, &matchStartResp);
+            }
+        }
+    }
+
+    pub async fn handle_match_cancel(&self, playerActor: &mut PlayerActor) {
+        let Some(playerState) = playerActor.state_mut() else {
+            return;
+        };
+        if !playerState.matching {
+            let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+                ErrorCode::MatchNotInQueue as i32,
+                playerState.player.beans,
+            );
+            self.player_service
+                .post_to_client(playerState, &matchCancelResp);
+            return;
+        }
+
+        let playerId = playerState.player.player_id;
+        let cancelMatchAnswer = Cluster::call_center(move |mut client| async move {
+            client
+                .cancel_gomoku_match(Cluster::request(CenterCancelGomokuMatchAsk {
+                    player_id: playerId,
+                }))
+                .await
+        })
+        .await;
+
+        match cancelMatchAnswer {
+            Some(answer) if answer.removed => {
+                let matchEntryFee = self.room_config.get().match_entry_fee;
+                playerState.player.beans += matchEntryFee;
+                playerState.matching = false;
+                playerState.mark_dirty();
+                PlayerManager::flush_player(playerState).await;
+                self.rank_service
+                    .sync_player_ranks(&playerState.player)
+                    .await;
+                let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+                    ErrorCode::ErrOk as i32,
+                    playerState.player.beans,
+                );
+                self.player_service
+                    .post_to_client(playerState, &matchCancelResp);
+                self.player_service.post_player_info_sync(playerState);
+            }
+            Some(answer) => {
+                // 已经被成局弹出队列，不可退豆（杜绝“既退豆又开房”竞态）
+                playerState.matching = false;
+                let matchCancelResp = self
+                    .gomoku_proto_manager
+                    .build_match_cancel_resp(answer.code, playerState.player.beans);
+                self.player_service
+                    .post_to_client(playerState, &matchCancelResp);
+            }
+            None => {
+                let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+                    ErrorCode::ErrServerBusy as i32,
+                    playerState.player.beans,
+                );
+                self.player_service
+                    .post_to_client(playerState, &matchCancelResp);
+            }
+        }
+    }
+
+    pub async fn handle_match_success(
+        &self,
+        playerActor: &mut PlayerActor,
+        matchSuccessAsk: GameGomokuMatchSuccessAsk,
+    ) -> Result<GameGomokuMatchSuccessAnswer, String> {
+        let Some(playerState) = playerActor.state_mut() else {
+            return Ok(GameGomokuMatchSuccessAnswer { ok: false });
+        };
+        playerState.matching = false;
+        playerState.room_id = matchSuccessAsk.room_id;
+        playerState.room_node_id = matchSuccessAsk.room_node_id;
+
+        let matchSuccessPush = self
+            .gomoku_proto_manager
+            .build_match_success_push(&matchSuccessAsk);
+        self.player_service
+            .post_to_client(playerState, &matchSuccessPush);
+        info!(
+            "玩家绑定五子棋房间: playerId={}, roomId={}, roomNode=room{}, myColor={}",
+            playerState.player.player_id,
+            matchSuccessAsk.room_id,
+            matchSuccessAsk.room_node_id,
+            matchSuccessAsk.my_color
+        );
+        Ok(GameGomokuMatchSuccessAnswer { ok: true })
+    }
+}
