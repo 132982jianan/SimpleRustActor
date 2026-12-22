@@ -19,23 +19,31 @@ impl ActorHandler for GomokuMatchActorHandler {
         "GomokuMatchActorHandler"
     }
 
-    fn register_handlers(&self, manager: &ActorManager) {
-        let binder = manager.serve::<GomokuMatchActorId, GomokuMatchActorState>();
+    fn register_handlers(&self, actorManager: &ActorManager) {
+        let actorBinder = actorManager.serve::<GomokuMatchActorId, GomokuMatchActorState>();
 
         /*******************玩家请求*******************/
 
         //功能：（Game.PlayerActor -> Center.GomokuMatchActor）加入五子棋 FIFO 快速匹配队列，满 2 人自动轮询 Room 建房。
-        let mgr = self.gomoku_match_manager.arc();
-        binder.proto_request_spawn(move |ctx, ask, _spawning| {
-            let mgr = mgr.clone();
-            Box::pin(async move { mgr.handle_join(ctx, ask).await })
+        let joinMatchManager = self.gomoku_match_manager.arc();
+        actorBinder.proto_request_spawn(move |gomokuMatchActor, joinMatchAsk, _spawning| {
+            let matchManager = joinMatchManager.clone();
+            Box::pin(async move {
+                matchManager
+                    .handle_join(gomokuMatchActor, joinMatchAsk)
+                    .await
+            })
         });
 
         //功能：（Game.PlayerActor / Center.CenterRpcImpl -> Center.GomokuMatchActor）取消五子棋匹配队列，确认移出后返回退豆标识。
-        let mgr = self.gomoku_match_manager.arc();
-        binder.proto_request_spawn(move |ctx, ask, _spawning| {
-            let mgr = mgr.clone();
-            Box::pin(async move { mgr.handle_cancel(ctx, ask).await })
+        let cancelMatchManager = self.gomoku_match_manager.arc();
+        actorBinder.proto_request_spawn(move |gomokuMatchActor, cancelMatchAsk, _spawning| {
+            let matchManager = cancelMatchManager.clone();
+            Box::pin(async move {
+                matchManager
+                    .handle_cancel(gomokuMatchActor, cancelMatchAsk)
+                    .await
+            })
         });
     }
 }

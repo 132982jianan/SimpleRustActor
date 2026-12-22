@@ -6,11 +6,11 @@ use common::di::{Inject, Injectable};
 use common::proto::proto::PlayerLoginReq;
 
 /*
- 功能：处理选服进入游戏请求。
+ 功能：接收选服进入游戏请求（对齐 SimpleKtActor account/handler/MsgPlayerLoginHandler）。
  */
 #[derive(Default, Injectable)]
 pub struct PlayerLoginHandler {
-    // 账号领域服务：校验选服、分配或复用 playerId 并拉起 PlayerActor
+    // 账号领域服务：校验所选区服并通过 PlayerActor 登录角色
     #[inject]
     account_service: Inject<AccountService>,
 }
@@ -20,11 +20,10 @@ impl AccountRequestHandler<PlayerLoginReq> for PlayerLoginHandler {
     async fn handle_request(
         &self,
         accountActor: &mut AccountActor,
-        sessionId: i64,
-        playerLoginReq: PlayerLoginReq,
+        playerLoginRequest: PlayerLoginReq,
     ) {
         self.account_service
-            .handle_player_login(accountActor, sessionId, playerLoginReq)
+            .handle_player_login(accountActor, playerLoginRequest)
             .await;
     }
 }

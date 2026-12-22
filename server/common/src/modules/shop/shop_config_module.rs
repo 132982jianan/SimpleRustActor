@@ -37,8 +37,8 @@ impl ShopConfigModule {
         self.snapshot.load().ordered.clone()
     }
 
-    pub fn get(&self, shop_id: i32) -> Option<ShopConfigEntry> {
-        self.snapshot.load().by_id.get(&shop_id).cloned()
+    pub fn get(&self, shopId: i32) -> Option<ShopConfigEntry> {
+        self.snapshot.load().by_id.get(&shopId).cloned()
     }
 }
 
@@ -53,34 +53,39 @@ impl ConfigModule for ShopConfigModule {
         "ShopConfigModule"
     }
 
-    fn validate(&self, tables: &cfg::Tables) -> Result<()> {
-        for row in &tables.TbShopConfig.data_list {
-            ensure!(row.shopId > 0, "商品 shopId 必须 > 0");
-            ensure!(row.priceFen >= 0, "商品 priceFen 不能为负");
-            ensure!(row.beans > 0, "商品 beans 必须 > 0");
-            ensure!(row.dailyLimit > 0, "商品 dailyLimit 必须 > 0");
+    fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
+        for shopRow in &configTables.TbShopConfig.data_list {
+            ensure!(shopRow.shopId > 0, "商品 shopId 必须 > 0");
+            ensure!(shopRow.priceFen >= 0, "商品 priceFen 不能为负");
+            ensure!(shopRow.beans > 0, "商品 beans 必须 > 0");
+            ensure!(shopRow.dailyLimit > 0, "商品 dailyLimit 必须 > 0");
         }
         Ok(())
     }
 
-    fn apply(&self, tables: &Arc<cfg::Tables>) {
-        let mut ordered: Vec<ShopConfigEntry> = tables
+    fn apply(&self, configTables: &Arc<cfg::Tables>) {
+        let mut orderedEntries: Vec<ShopConfigEntry> = configTables
             .TbShopConfig
             .data_list
             .iter()
-            .map(|r| ShopConfigEntry {
-                shop_id: r.shopId,
-                name: r.name.clone(),
-                price_fen: r.priceFen,
-                beans: r.beans,
-                daily_limit: r.dailyLimit,
-                icon_key: r.iconKey.clone(),
-                sort_order: r.sortOrder,
+            .map(|shopRow| ShopConfigEntry {
+                shop_id: shopRow.shopId,
+                name: shopRow.name.clone(),
+                price_fen: shopRow.priceFen,
+                beans: shopRow.beans,
+                daily_limit: shopRow.dailyLimit,
+                icon_key: shopRow.iconKey.clone(),
+                sort_order: shopRow.sortOrder,
             })
             .collect();
-        ordered.sort_by_key(|e| (e.sort_order, e.shop_id));
-        let by_id = ordered.iter().map(|e| (e.shop_id, e.clone())).collect();
-        self.snapshot
-            .store(Arc::new(ShopConfigSnapshot { ordered, by_id }));
+        orderedEntries.sort_by_key(|shopEntry| (shopEntry.sort_order, shopEntry.shop_id));
+        let entriesById = orderedEntries
+            .iter()
+            .map(|shopEntry| (shopEntry.shop_id, shopEntry.clone()))
+            .collect();
+        self.snapshot.store(Arc::new(ShopConfigSnapshot {
+            ordered: orderedEntries,
+            by_id: entriesById,
+        }));
     }
 }

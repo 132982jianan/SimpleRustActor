@@ -6,7 +6,7 @@ use common::di::{Inject, Injectable};
 use common::proto::proto::SectorListReq;
 
 /*
- 功能：处理获取区服列表请求。
+ 功能：接收获取区服列表请求（对齐 SimpleKtActor account/handler/MsgSectorListHandler）。
  */
 #[derive(Default, Injectable)]
 pub struct SectorListHandler {
@@ -20,11 +20,10 @@ impl AccountRequestHandler<SectorListReq> for SectorListHandler {
     async fn handle_request(
         &self,
         accountActor: &mut AccountActor,
-        sessionId: i64,
-        sectorListReq: SectorListReq,
+        sectorListRequest: SectorListReq,
     ) {
         self.account_service
-            .handle_sector_list(accountActor, sessionId, sectorListReq)
+            .handle_sector_list(accountActor, sectorListRequest)
             .await;
     }
 }

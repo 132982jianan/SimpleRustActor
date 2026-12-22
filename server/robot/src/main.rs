@@ -1,3 +1,5 @@
+#![allow(non_snake_case)]
+
 use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyInit};
 use aes::Aes128;
@@ -25,15 +27,15 @@ use serde::Deserialize;
 use std::collections::VecDeque;
 use std::time::Duration;
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::Message as WsMessage;
+use tokio_tungstenite::tungstenite::Message as WebSocketMessage;
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
-type Aes128EcbEnc = ecb::Encryptor<Aes128>;
-type Aes128EcbDec = ecb::Decryptor<Aes128>;
+type Aes128EcbEncryptor = ecb::Encryptor<Aes128>;
+type Aes128EcbDecryptor = ecb::Decryptor<Aes128>;
 
 #[derive(Parser, Debug)]
 #[command(name = "robot", about = "SimpleRustActor 端到端全链路自动化验收客户端")]
-struct Args {
+struct RobotArguments {
     /// Portal HTTP 地址
     #[arg(long, default_value = "http://127.0.0.1:20000")]
     portal: String,
@@ -53,120 +55,143 @@ struct Args {
 
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
-struct GameAddrResp {
+struct GameAddressResponse {
     ip: Option<String>,
     port: Option<i32>,
 }
 
 struct RobotClient {
-    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    web_socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     aes_key: [u8; 16],
-    recv_buf: Vec<u8>,
+    receive_buffer: Vec<u8>,
     inbox: VecDeque<(i32, Vec<u8>)>,
 }
 
 impl RobotClient {
-    async fn connect(ws_url: &str) -> Result<Self> {
-        let (mut ws, _) = connect_async(ws_url).await?;
-        let mut rng = rand::thread_rng();
-        let priv_key = RsaPrivateKey::new(&mut rng, 1024)?;
-        let pub_der = priv_key.to_public_key().to_public_key_der()?;
-        let handshake_frame = prepend_varint32(pub_der.as_bytes());
-        ws.send(WsMessage::Binary(handshake_frame.into())).await?;
+    async fn connect(webSocketUrl: &str) -> Result<Self> {
+        let (mut webSocket, _) = connect_async(webSocketUrl).await?;
+        let mut randomGenerator = rand::thread_rng();
+        let privateKey = RsaPrivateKey::new(&mut randomGenerator, 1024)?;
+        let publicKeyDer = privateKey.to_public_key().to_public_key_der()?;
+        let handshakeFrame = prepend_varint32(publicKeyDer.as_bytes());
+        webSocket
+            .send(WebSocketMessage::Binary(handshakeFrame.into()))
+            .await?;
 
-        let mut recv_buf = Vec::new();
-        let aes_key = loop {
-            let msg = tokio::time::timeout(Duration::from_secs(10), ws.next())
+        let mut receiveBuffer = Vec::new();
+        let aesKey = loop {
+            let webSocketMessage = tokio::time::timeout(Duration::from_secs(10), webSocket.next())
                 .await?
                 .ok_or_else(|| anyhow!("握手阶段连接被关闭"))??;
-            if let WsMessage::Binary(bytes) = msg {
-                recv_buf.extend_from_slice(&bytes);
-                if let Some((enc_key, consumed)) =
-                    try_read_varint32_frame(&recv_buf, 1024 * 1024).map_err(|e| anyhow!(e))?
+            if let WebSocketMessage::Binary(binaryBytes) = webSocketMessage {
+                receiveBuffer.extend_from_slice(&binaryBytes);
+                if let Some((encryptedKeyBytes, consumedBytes)) =
+                    try_read_varint32_frame(&receiveBuffer, 1024 * 1024)
+                        .map_err(|parseError| anyhow!(parseError))?
                 {
-                    recv_buf.drain(0..consumed);
-                    let raw = priv_key.decrypt(Pkcs1v15Encrypt, &enc_key)?;
-                    ensure!(raw.len() == 16, "服务端返回的 AES 密钥长度非法: {}", raw.len());
-                    let mut k = [0u8; 16];
-                    k.copy_from_slice(&raw);
-                    break k;
+                    receiveBuffer.drain(0..consumedBytes);
+                    let decryptedKeyBytes =
+                        privateKey.decrypt(Pkcs1v15Encrypt, &encryptedKeyBytes)?;
+                    ensure!(
+                        decryptedKeyBytes.len() == 16,
+                        "服务端返回的 AES 密钥长度非法: {}",
+                        decryptedKeyBytes.len()
+                    );
+                    let mut keyBytes = [0u8; 16];
+                    keyBytes.copy_from_slice(&decryptedKeyBytes);
+                    break keyBytes;
                 }
             }
         };
 
         Ok(Self {
-            ws,
-            aes_key,
-            recv_buf,
+            web_socket: webSocket,
+            aes_key: aesKey,
+            receive_buffer: receiveBuffer,
             inbox: VecDeque::new(),
         })
     }
 
-    async fn send<M: Message>(&mut self, msg_id: MsgId, msg: &M) -> Result<()> {
-        let plain = ClientMsgProtocol::encode_packet(msg_id, msg);
-        let enc = Aes128EcbEnc::new(&self.aes_key.into());
-        let mut buf = vec![0u8; plain.len() + 16];
-        buf[..plain.len()].copy_from_slice(&plain);
-        let cipher = enc
-            .encrypt_padded_mut::<Pkcs7>(&mut buf, plain.len())
-            .map_err(|e| anyhow!("AES 加密失败: {e:?}"))?;
-        let frame = prepend_varint32(cipher);
-        self.ws.send(WsMessage::Binary(frame.into())).await?;
+    async fn send<M: Message>(&mut self, messageId: MsgId, message: &M) -> Result<()> {
+        let plainBytes = ClientMsgProtocol::encode_packet(messageId, message);
+        let encryptor = Aes128EcbEncryptor::new(&self.aes_key.into());
+        let mut encryptBuffer = vec![0u8; plainBytes.len() + 16];
+        encryptBuffer[..plainBytes.len()].copy_from_slice(&plainBytes);
+        let cipherBytes = encryptor
+            .encrypt_padded_mut::<Pkcs7>(&mut encryptBuffer, plainBytes.len())
+            .map_err(|encryptError| anyhow!("AES 加密失败: {encryptError:?}"))?;
+        let framedBytes = prepend_varint32(cipherBytes);
+        self.web_socket
+            .send(WebSocketMessage::Binary(framedBytes.into()))
+            .await?;
         Ok(())
     }
 
-    async fn recv_next(&mut self, timeout_secs: u64) -> Result<(i32, Vec<u8>)> {
-        if let Some(item) = self.inbox.pop_front() {
-            return Ok(item);
+    async fn receive_next(&mut self, timeoutSeconds: u64) -> Result<(i32, Vec<u8>)> {
+        if let Some(queuedMessage) = self.inbox.pop_front() {
+            return Ok(queuedMessage);
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+        let deadlineInstant = tokio::time::Instant::now() + Duration::from_secs(timeoutSeconds);
         loop {
-            let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
-            ensure!(!rem.is_zero(), "等待服务端消息超时");
-            let msg = tokio::time::timeout(rem, self.ws.next())
-                .await?
-                .ok_or_else(|| anyhow!("连接已断开"))??;
-            if let WsMessage::Binary(bytes) = msg {
-                self.recv_buf.extend_from_slice(&bytes);
-                while let Some((cipher, consumed)) =
-                    try_read_varint32_frame(&self.recv_buf, 1024 * 1024).map_err(|e| anyhow!(e))?
+            let remainingDuration =
+                deadlineInstant.saturating_duration_since(tokio::time::Instant::now());
+            ensure!(!remainingDuration.is_zero(), "等待服务端消息超时");
+            let webSocketMessage =
+                tokio::time::timeout(remainingDuration, self.web_socket.next())
+                    .await?
+                    .ok_or_else(|| anyhow!("连接已断开"))??;
+            if let WebSocketMessage::Binary(binaryBytes) = webSocketMessage {
+                self.receive_buffer.extend_from_slice(&binaryBytes);
+                while let Some((cipherBytes, consumedBytes)) =
+                    try_read_varint32_frame(&self.receive_buffer, 1024 * 1024)
+                        .map_err(|parseError| anyhow!(parseError))?
                 {
-                    self.recv_buf.drain(0..consumed);
-                    let dec = Aes128EcbDec::new(&self.aes_key.into());
-                    let mut dec_buf = cipher;
-                    let plain = dec
-                        .decrypt_padded_mut::<Pkcs7>(&mut dec_buf)
-                        .map_err(|e| anyhow!("AES 解密失败: {e:?}"))?;
-                    let pkt = ClientMsgProtocol::decode_packet(plain)?;
-                    self.inbox.push_back((pkt.msg_id, pkt.body));
+                    self.receive_buffer.drain(0..consumedBytes);
+                    let decryptor = Aes128EcbDecryptor::new(&self.aes_key.into());
+                    let mut decryptBuffer = cipherBytes;
+                    let plainBytes = decryptor
+                        .decrypt_padded_mut::<Pkcs7>(&mut decryptBuffer)
+                        .map_err(|decryptError| anyhow!("AES 解密失败: {decryptError:?}"))?;
+                    let decodedPacket = ClientMsgProtocol::decode_packet(plainBytes)?;
+                    self.inbox
+                        .push_back((decodedPacket.msg_id, decodedPacket.body));
                 }
-                if let Some(item) = self.inbox.pop_front() {
-                    return Ok(item);
+                if let Some(queuedMessage) = self.inbox.pop_front() {
+                    return Ok(queuedMessage);
                 }
             }
         }
     }
 
-    async fn expect<M: Message + Default>(&mut self, target: MsgId) -> Result<M> {
-        let target_id = target as i32;
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        let mut stashed = VecDeque::new();
+    async fn expect<M: Message + Default>(&mut self, targetMessageId: MsgId) -> Result<M> {
+        let expectedMessageId = targetMessageId as i32;
+        let deadlineInstant = tokio::time::Instant::now() + Duration::from_secs(10);
+        let mut stashedMessages = VecDeque::new();
         loop {
-            let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
-            ensure!(!rem.is_zero(), "超时未收到期望消息 {:?}", target);
-            let (id, body) = self.recv_next(rem.as_secs().max(1)).await?;
-            if id == target_id {
-                while let Some(back) = stashed.pop_back() {
-                    self.inbox.push_front(back);
+            let remainingDuration =
+                deadlineInstant.saturating_duration_since(tokio::time::Instant::now());
+            ensure!(
+                !remainingDuration.is_zero(),
+                "超时未收到期望消息 {:?}",
+                targetMessageId
+            );
+            let (receivedMessageId, bodyBytes) =
+                self.receive_next(remainingDuration.as_secs().max(1)).await?;
+            if receivedMessageId == expectedMessageId {
+                while let Some(stashedMessage) = stashedMessages.pop_back() {
+                    self.inbox.push_front(stashedMessage);
                 }
-                return Ok(M::decode(body.as_slice())?);
+                return Ok(M::decode(bodyBytes.as_slice())?);
             } else {
-                stashed.push_back((id, body));
+                stashedMessages.push_back((receivedMessageId, bodyBytes));
             }
         }
     }
 
-    async fn login_full(&mut self, login_name: &str) -> Result<(PlayerLoginResp, PlayerLoginFinishPush)> {
+    async fn login_full(
+        &mut self,
+        loginName: &str,
+    ) -> Result<(PlayerLoginResp, PlayerLoginFinishPush)> {
         self.send(
             MsgId::MsgHeartBeatReq,
             &HeartBeatReq {
@@ -174,181 +199,225 @@ impl RobotClient {
             },
         )
         .await?;
-        let _hb: HeartBeatResp = self.expect(MsgId::MsgHeartBeatResp).await?;
+        let _heartBeatResponse: HeartBeatResp = self.expect(MsgId::MsgHeartBeatResp).await?;
 
         self.send(
             MsgId::MsgAccountLoginReq,
             &AccountLoginReq {
                 login_type: LoginType::LoginDebug as i32,
-                login_name: login_name.to_string(),
+                login_name: loginName.to_string(),
                 token: String::new(),
             },
         )
         .await?;
-        let _acc: AccountLoginResp = self.expect(MsgId::MsgAccountLoginResp).await?;
+        let _accountLoginResponse: AccountLoginResp =
+            self.expect(MsgId::MsgAccountLoginResp).await?;
 
         self.send(MsgId::MsgSectorListReq, &SectorListReq {}).await?;
-        let sectors: SectorListResp = self.expect(MsgId::MsgSectorListResp).await?;
-        ensure!(sectors.sectors.len() == 1 && sectors.sectors[0].sector_id == 1);
+        let sectorListResponse: SectorListResp = self.expect(MsgId::MsgSectorListResp).await?;
+        ensure!(
+            sectorListResponse.sectors.len() == 1 && sectorListResponse.sectors[0].sector_id == 1
+        );
 
         self.send(MsgId::MsgPlayerLoginReq, &PlayerLoginReq { sector_id: 1 })
             .await?;
-        let login_resp: PlayerLoginResp = self.expect(MsgId::MsgPlayerLoginResp).await?;
-        ensure!(login_resp.code == ErrorCode::ErrOk as i32);
-        let finish: PlayerLoginFinishPush = self.expect(MsgId::MsgPlayerLoginFinishPush).await?;
-        Ok((login_resp, finish))
+        let playerLoginResponse: PlayerLoginResp = self.expect(MsgId::MsgPlayerLoginResp).await?;
+        ensure!(playerLoginResponse.code == ErrorCode::ErrOk as i32);
+        let loginFinishPush: PlayerLoginFinishPush =
+            self.expect(MsgId::MsgPlayerLoginFinishPush).await?;
+        Ok((playerLoginResponse, loginFinishPush))
     }
 
     async fn close(mut self) {
-        let _ = self.ws.close(None).await;
+        let _ = self.web_socket.close(None).await;
     }
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let args = Args::parse();
-    let http = reqwest::Client::new();
-    let run_tag = std::time::SystemTime::now()
+    let robotArguments = RobotArguments::parse();
+    let httpClient = reqwest::Client::new();
+    let runTimestampSeconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
 
     println!("=== [1/8] 校验 Portal 健康与轮询路由 ===");
-    let health: serde_json::Value = http
-        .get(format!("{}/health", args.portal))
+    let healthJson: serde_json::Value = httpClient
+        .get(format!("{}/health", robotArguments.portal))
         .send()
         .await?
         .json()
         .await?;
-    println!("  Portal /health => {health}");
-    ensure!(health["status"] == "ok");
-    let g1: GameAddrResp = http
-        .get(format!("{}/game", args.portal))
+    println!("  Portal /health => {healthJson}");
+    ensure!(healthJson["status"] == "ok");
+    let firstGameAddress: GameAddressResponse = httpClient
+        .get(format!("{}/game", robotArguments.portal))
         .send()
         .await?
         .json()
         .await?;
-    let g2: GameAddrResp = http
-        .get(format!("{}/game", args.portal))
+    let secondGameAddress: GameAddressResponse = httpClient
+        .get(format!("{}/game", robotArguments.portal))
         .send()
         .await?
         .json()
         .await?;
-    println!("  Portal /game #1 => {:?}, #2 => {:?}", g1, g2);
-    ensure!(g1.ip.is_some() && g1.port.is_some() && g2.port.is_some());
+    println!(
+        "  Portal /game #1 => {:?}, #2 => {:?}",
+        firstGameAddress, secondGameAddress
+    );
+    ensure!(
+        firstGameAddress.ip.is_some()
+            && firstGameAddress.port.is_some()
+            && secondGameAddress.port.is_some()
+    );
 
     println!("=== [2/8] 校验跨服账号占位与顶号互踢 ===");
-    let kick_name = format!("e2e_kick_{run_tag}");
-    let mut c_old = RobotClient::connect(&args.game1_ws).await?;
-    let (_p, _) = c_old.login_full(&kick_name).await?;
+    let kickLoginName = format!("e2e_kick_{runTimestampSeconds}");
+    let mut oldClient = RobotClient::connect(&robotArguments.game1_ws).await?;
+    let (_oldLoginResponse, _) = oldClient.login_full(&kickLoginName).await?;
 
-    let mut c_new = RobotClient::connect(&args.game2_ws).await?;
-    c_new
+    let mut newClient = RobotClient::connect(&robotArguments.game2_ws).await?;
+    newClient
         .send(
             MsgId::MsgAccountLoginReq,
             &AccountLoginReq {
                 login_type: LoginType::LoginDebug as i32,
-                login_name: kick_name.clone(),
+                login_name: kickLoginName.clone(),
                 token: String::new(),
             },
         )
         .await?;
-    let fail_push: AccountFailPush = c_new.expect(MsgId::MsgAccountFailPush).await?;
-    ensure!(fail_push.code == ErrorCode::LoginAlreadyLogin as i32);
-    let logout_push: AccountLogoutPush = c_old.expect(MsgId::MsgAccountLogoutPush).await?;
+    let accountFailPush: AccountFailPush = newClient.expect(MsgId::MsgAccountFailPush).await?;
+    ensure!(accountFailPush.code == ErrorCode::LoginAlreadyLogin as i32);
+    let accountLogoutPush: AccountLogoutPush =
+        oldClient.expect(MsgId::MsgAccountLogoutPush).await?;
     println!(
         "  跨服互踢验证通过: old收到reason={}, new收到code={}",
-        logout_push.reason, fail_push.code
+        accountLogoutPush.reason, accountFailPush.code
     );
-    c_old.close().await;
+    oldClient.close().await;
     // 旧连接踢出并释放占位后，再次登录应成功
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let (_p2, _) = c_new.login_full(&kick_name).await?;
-    c_new.close().await;
+    let (_reloginResponse, _) = newClient.login_full(&kickLoginName).await?;
+    newClient.close().await;
 
     println!("=== [3/8] 校验商城免费每日领豆、限购与模拟购豆 ===");
-    let name_a = format!("e2e_alpha_{run_tag}");
-    let name_b = format!("e2e_beta_{run_tag}");
-    let mut pa = RobotClient::connect(&args.game1_ws).await?;
-    let (pa_login, _) = pa.login_full(&name_a).await?;
-    let pa_brief = pa_login.player.unwrap();
-    ensure!(pa_brief.beans == 1000 && pa_brief.score == 1000);
+    let alphaLoginName = format!("e2e_alpha_{runTimestampSeconds}");
+    let betaLoginName = format!("e2e_beta_{runTimestampSeconds}");
+    let mut alphaClient = RobotClient::connect(&robotArguments.game1_ws).await?;
+    let (alphaLoginResponse, _) = alphaClient.login_full(&alphaLoginName).await?;
+    let alphaPlayerBrief = alphaLoginResponse.player.unwrap();
+    ensure!(alphaPlayerBrief.beans == 1000 && alphaPlayerBrief.score == 1000);
 
-    pa.send(MsgId::MsgShopListReq, &ShopListReq {}).await?;
-    let shop_list: ShopListResp = pa.expect(MsgId::MsgShopListResp).await?;
-    let shelf = shop_list.shelf.unwrap();
-    let free_item = shelf.items.iter().find(|i| i.shop_id == 1001).unwrap();
-    pa.send(
-        MsgId::MsgShopBuyReq,
-        &ShopBuyReq {
-            shop_id: free_item.shop_id,
-            day: shelf.day.clone(),
-            purchased: 0,
-            price_fen: free_item.price_fen,
-            beans: free_item.beans,
-        },
-    )
-    .await?;
-    let buy_ok: ShopBuyResp = pa.expect(MsgId::MsgShopBuyResp).await?;
-    ensure!(buy_ok.code == ErrorCode::ErrOk as i32 && buy_ok.added_beans == 200);
+    alphaClient
+        .send(MsgId::MsgShopListReq, &ShopListReq {})
+        .await?;
+    let shopListResponse: ShopListResp = alphaClient.expect(MsgId::MsgShopListResp).await?;
+    let shopShelf = shopListResponse.shelf.unwrap();
+    let freeShopItem = shopShelf
+        .items
+        .iter()
+        .find(|shopItem| shopItem.shop_id == 1001)
+        .unwrap();
+    alphaClient
+        .send(
+            MsgId::MsgShopBuyReq,
+            &ShopBuyReq {
+                shop_id: freeShopItem.shop_id,
+                day: shopShelf.day.clone(),
+                purchased: 0,
+                price_fen: freeShopItem.price_fen,
+                beans: freeShopItem.beans,
+            },
+        )
+        .await?;
+    let buySuccessResponse: ShopBuyResp = alphaClient.expect(MsgId::MsgShopBuyResp).await?;
+    ensure!(
+        buySuccessResponse.code == ErrorCode::ErrOk as i32
+            && buySuccessResponse.added_beans == 200
+    );
 
     // 再次领取应被限购拦截（ShopDailyLimit）
-    pa.send(
-        MsgId::MsgShopBuyReq,
-        &ShopBuyReq {
-            shop_id: free_item.shop_id,
-            day: shelf.day.clone(),
-            purchased: 1,
-            price_fen: free_item.price_fen,
-            beans: free_item.beans,
-        },
-    )
-    .await?;
-    let buy_lim: ShopBuyResp = pa.expect(MsgId::MsgShopBuyResp).await?;
-    ensure!(buy_lim.code == ErrorCode::ShopDailyLimit as i32);
+    alphaClient
+        .send(
+            MsgId::MsgShopBuyReq,
+            &ShopBuyReq {
+                shop_id: freeShopItem.shop_id,
+                day: shopShelf.day.clone(),
+                purchased: 1,
+                price_fen: freeShopItem.price_fen,
+                beans: freeShopItem.beans,
+            },
+        )
+        .await?;
+    let buyLimitResponse: ShopBuyResp = alphaClient.expect(MsgId::MsgShopBuyResp).await?;
+    ensure!(buyLimitResponse.code == ErrorCode::ShopDailyLimit as i32);
     println!("  商城领豆与每日限购校验通过 (beans: 1000 -> 1200)");
 
     println!("=== [4/8] 校验匹配预扣豆与取消匹配全额退豆 ===");
-    pa.send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
+    alphaClient
+        .send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
         .await?;
-    let ms: GomokuMatchStartResp = pa.expect(MsgId::MsgGomokuMatchStartResp).await?;
-    ensure!(ms.code == ErrorCode::ErrOk as i32 && ms.remain_beans == 1150);
+    let matchStartResponse: GomokuMatchStartResp =
+        alphaClient.expect(MsgId::MsgGomokuMatchStartResp).await?;
+    ensure!(
+        matchStartResponse.code == ErrorCode::ErrOk as i32
+            && matchStartResponse.remain_beans == 1150
+    );
 
-    pa.send(MsgId::MsgGomokuMatchCancelReq, &GomokuMatchCancelReq {})
+    alphaClient
+        .send(MsgId::MsgGomokuMatchCancelReq, &GomokuMatchCancelReq {})
         .await?;
-    let mc: GomokuMatchCancelResp = pa.expect(MsgId::MsgGomokuMatchCancelResp).await?;
-    ensure!(mc.code == ErrorCode::ErrOk as i32 && mc.remain_beans == 1200);
+    let matchCancelResponse: GomokuMatchCancelResp =
+        alphaClient.expect(MsgId::MsgGomokuMatchCancelResp).await?;
+    ensure!(
+        matchCancelResponse.code == ErrorCode::ErrOk as i32
+            && matchCancelResponse.remain_beans == 1200
+    );
     println!("  匹配入队扣豆与取消退豆校验通过 (1200 -> 1150 -> 1200)");
 
     println!("=== [5/8] 校验双人跨 Game 匹配、房间聊天、跨 Game 断线重连、求和拒绝与五连终局 ===");
-    let mut pb = RobotClient::connect(&args.game2_ws).await?;
-    let (pb_login, _) = pb.login_full(&name_b).await?;
-    let pb_brief = pb_login.player.unwrap();
+    let mut betaClient = RobotClient::connect(&robotArguments.game2_ws).await?;
+    let (betaLoginResponse, _) = betaClient.login_full(&betaLoginName).await?;
+    let betaPlayerBrief = betaLoginResponse.player.unwrap();
 
-    pa.send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
+    alphaClient
+        .send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
         .await?;
-    let _ms_a: GomokuMatchStartResp = pa.expect(MsgId::MsgGomokuMatchStartResp).await?;
-    pb.send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
+    let _alphaMatchStart: GomokuMatchStartResp =
+        alphaClient.expect(MsgId::MsgGomokuMatchStartResp).await?;
+    betaClient
+        .send(MsgId::MsgGomokuMatchStartReq, &GomokuMatchStartReq {})
         .await?;
-    let _ms_b: GomokuMatchStartResp = pb.expect(MsgId::MsgGomokuMatchStartResp).await?;
+    let _betaMatchStart: GomokuMatchStartResp =
+        betaClient.expect(MsgId::MsgGomokuMatchStartResp).await?;
 
-    let match_a: GomokuMatchSuccessPush = pa.expect(MsgId::MsgGomokuMatchSuccessPush).await?;
-    let match_b: GomokuMatchSuccessPush = pb.expect(MsgId::MsgGomokuMatchSuccessPush).await?;
-    ensure!(match_a.room_id == match_b.room_id && match_a.my_color != match_b.my_color);
-    let _snap_a: GomokuRoomSnapshotPush = pa.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
-    let _snap_b: GomokuRoomSnapshotPush = pb.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
+    let alphaMatchSuccess: GomokuMatchSuccessPush =
+        alphaClient.expect(MsgId::MsgGomokuMatchSuccessPush).await?;
+    let betaMatchSuccess: GomokuMatchSuccessPush =
+        betaClient.expect(MsgId::MsgGomokuMatchSuccessPush).await?;
+    ensure!(
+        alphaMatchSuccess.room_id == betaMatchSuccess.room_id
+            && alphaMatchSuccess.my_color != betaMatchSuccess.my_color
+    );
+    let _alphaSnapshot: GomokuRoomSnapshotPush =
+        alphaClient.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
+    let _betaSnapshot: GomokuRoomSnapshotPush =
+        betaClient.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
     println!(
         "  双人匹配开房成功: roomId={}, alphaColor={}, betaColor={}",
-        match_a.room_id, match_a.my_color, match_b.my_color
+        alphaMatchSuccess.room_id, alphaMatchSuccess.my_color, betaMatchSuccess.my_color
     );
 
-    let (mut black, mut white, white_name) = if match_a.my_color == 1 {
-        (pa, pb, name_b.clone())
+    let (mut blackClient, mut whiteClient, whiteLoginName) = if alphaMatchSuccess.my_color == 1 {
+        (alphaClient, betaClient, betaLoginName.clone())
     } else {
-        (pb, pa, name_a.clone())
+        (betaClient, alphaClient, alphaLoginName.clone())
     };
 
     // 房间聊天测试
-    black
+    blackClient
         .send(
             MsgId::MsgChatSendReq,
             &ChatSendReq {
@@ -357,12 +426,12 @@ async fn main() -> Result<()> {
             },
         )
         .await?;
-    let chat_resp: ChatSendResp = black.expect(MsgId::MsgChatSendResp).await?;
-    ensure!(chat_resp.code == ErrorCode::ErrOk as i32);
-    let chat_push: ChatMessagePush = white.expect(MsgId::MsgChatMessagePush).await?;
-    ensure!(chat_push.message.unwrap().content == "你好，来一局五子棋！");
+    let chatSendResponse: ChatSendResp = blackClient.expect(MsgId::MsgChatSendResp).await?;
+    ensure!(chatSendResponse.code == ErrorCode::ErrOk as i32);
+    let chatMessagePush: ChatMessagePush = whiteClient.expect(MsgId::MsgChatMessagePush).await?;
+    ensure!(chatMessagePush.message.unwrap().content == "你好，来一局五子棋！");
 
-    white
+    whiteClient
         .send(
             MsgId::MsgChatHistoryReq,
             &ChatHistoryReq {
@@ -370,58 +439,82 @@ async fn main() -> Result<()> {
             },
         )
         .await?;
-    let hist: ChatHistoryResp = white.expect(MsgId::MsgChatHistoryResp).await?;
-    ensure!(hist.messages.len() == 1);
+    let chatHistoryResponse: ChatHistoryResp =
+        whiteClient.expect(MsgId::MsgChatHistoryResp).await?;
+    ensure!(chatHistoryResponse.messages.len() == 1);
 
     // 先走 3 手：黑(7,7)、白(8,7)、黑(7,8)
-    for (is_black, x, y) in [(true, 7, 7), (false, 8, 7), (true, 7, 8)] {
-        let mover = if is_black { &mut black } else { &mut white };
-        mover.send(MsgId::MsgGomokuMoveReq, &GomokuMoveReq { x, y }).await?;
-        let r: GomokuMoveResp = mover.expect(MsgId::MsgGomokuMoveResp).await?;
-        ensure!(r.code == ErrorCode::ErrOk as i32);
-        let _: GomokuMovePush = black.expect(MsgId::MsgGomokuMovePush).await?;
-        let _: GomokuMovePush = white.expect(MsgId::MsgGomokuMovePush).await?;
+    for (isBlackTurn, columnIndex, rowIndex) in [(true, 7, 7), (false, 8, 7), (true, 7, 8)] {
+        let moverClient = if isBlackTurn {
+            &mut blackClient
+        } else {
+            &mut whiteClient
+        };
+        moverClient
+            .send(
+                MsgId::MsgGomokuMoveReq,
+                &GomokuMoveReq {
+                    x: columnIndex,
+                    y: rowIndex,
+                },
+            )
+            .await?;
+        let moveResponse: GomokuMoveResp = moverClient.expect(MsgId::MsgGomokuMoveResp).await?;
+        ensure!(moveResponse.code == ErrorCode::ErrOk as i32);
+        let _: GomokuMovePush = blackClient.expect(MsgId::MsgGomokuMovePush).await?;
+        let _: GomokuMovePush = whiteClient.expect(MsgId::MsgGomokuMovePush).await?;
     }
 
     // 模拟白棋断线并跨 Game 节点重连（从原节点切到另一台 Game 节点）
-    white.close().await;
-    let offline_push: GomokuPlayerStatusPush = black.expect(MsgId::MsgGomokuPlayerStatusPush).await?;
-    ensure!(!offline_push.online);
+    whiteClient.close().await;
+    let offlineStatusPush: GomokuPlayerStatusPush =
+        blackClient.expect(MsgId::MsgGomokuPlayerStatusPush).await?;
+    ensure!(!offlineStatusPush.online);
     println!("  白棋断线，黑棋收到离线状态推送且对局未判负");
 
-    let reconnect_ws = if match_a.my_color == 1 {
-        &args.game1_ws // 原来 beta 在 game2，现在重连到 game1!
+    let reconnectWebSocketUrl = if alphaMatchSuccess.my_color == 1 {
+        &robotArguments.game1_ws // 原来 beta 在 game2，现在重连到 game1!
     } else {
-        &args.game2_ws // 原来 alpha 在 game1，现在重连到 game2!
+        &robotArguments.game2_ws // 原来 alpha 在 game1，现在重连到 game2!
     };
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let mut white = RobotClient::connect(reconnect_ws).await?;
-    let (_, finish_w) = white.login_full(&white_name).await?;
-    ensure!(finish_w.in_room && finish_w.room_id == match_a.room_id);
-    let snap_w: GomokuRoomSnapshotPush = white.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
-    ensure!(snap_w.total_steps == 3 && snap_w.recent_chats.len() == 1);
-    let online_push: GomokuPlayerStatusPush = black.expect(MsgId::MsgGomokuPlayerStatusPush).await?;
-    ensure!(online_push.online);
+    let mut whiteClient = RobotClient::connect(reconnectWebSocketUrl).await?;
+    let (_, whiteLoginFinishPush) = whiteClient.login_full(&whiteLoginName).await?;
+    ensure!(
+        whiteLoginFinishPush.in_room && whiteLoginFinishPush.room_id == alphaMatchSuccess.room_id
+    );
+    let whiteRoomSnapshot: GomokuRoomSnapshotPush =
+        whiteClient.expect(MsgId::MsgGomokuRoomSnapshotPush).await?;
+    ensure!(whiteRoomSnapshot.total_steps == 3 && whiteRoomSnapshot.recent_chats.len() == 1);
+    let onlineStatusPush: GomokuPlayerStatusPush =
+        blackClient.expect(MsgId::MsgGomokuPlayerStatusPush).await?;
+    ensure!(onlineStatusPush.online);
     println!("  白棋跨 Game 节点重连成功，完整恢复 3 手棋盘与房聊历史！");
 
     // 校验发起求和 -> 拒绝求和
-    white.send(MsgId::MsgGomokuDrawOfferReq, &GomokuDrawOfferReq {}).await?;
-    let do_resp: GomokuDrawOfferResp = white.expect(MsgId::MsgGomokuDrawOfferResp).await?;
-    ensure!(do_resp.code == ErrorCode::ErrOk as i32);
-    let _do_push: GomokuDrawOfferPush = black.expect(MsgId::MsgGomokuDrawOfferPush).await?;
-    black
+    whiteClient
+        .send(MsgId::MsgGomokuDrawOfferReq, &GomokuDrawOfferReq {})
+        .await?;
+    let drawOfferResponse: GomokuDrawOfferResp =
+        whiteClient.expect(MsgId::MsgGomokuDrawOfferResp).await?;
+    ensure!(drawOfferResponse.code == ErrorCode::ErrOk as i32);
+    let _drawOfferPush: GomokuDrawOfferPush =
+        blackClient.expect(MsgId::MsgGomokuDrawOfferPush).await?;
+    blackClient
         .send(
             MsgId::MsgGomokuDrawRespondReq,
             &GomokuDrawRespondReq { accept: false },
         )
         .await?;
-    let dr_resp: GomokuDrawRespondResp = black.expect(MsgId::MsgGomokuDrawRespondResp).await?;
-    ensure!(dr_resp.code == ErrorCode::ErrOk as i32);
-    let dr_push: GomokuDrawResultPush = white.expect(MsgId::MsgGomokuDrawResultPush).await?;
-    ensure!(!dr_push.accepted);
+    let drawRespondResponse: GomokuDrawRespondResp =
+        blackClient.expect(MsgId::MsgGomokuDrawRespondResp).await?;
+    ensure!(drawRespondResponse.code == ErrorCode::ErrOk as i32);
+    let drawResultPush: GomokuDrawResultPush =
+        whiteClient.expect(MsgId::MsgGomokuDrawResultPush).await?;
+    ensure!(!drawResultPush.accepted);
 
     // 继续落子达成黑棋五连：白(8,8), 黑(7,9), 白(8,9), 黑(7,10), 白(8,10), 黑(7,11) -> 黑胜！
-    for (is_black, x, y) in [
+    for (isBlackTurn, columnIndex, rowIndex) in [
         (false, 8, 8),
         (true, 7, 9),
         (false, 8, 9),
@@ -429,25 +522,42 @@ async fn main() -> Result<()> {
         (false, 8, 10),
         (true, 7, 11),
     ] {
-        let mover = if is_black { &mut black } else { &mut white };
-        mover.send(MsgId::MsgGomokuMoveReq, &GomokuMoveReq { x, y }).await?;
-        let r: GomokuMoveResp = mover.expect(MsgId::MsgGomokuMoveResp).await?;
-        ensure!(r.code == ErrorCode::ErrOk as i32);
-        let _: GomokuMovePush = black.expect(MsgId::MsgGomokuMovePush).await?;
-        let _: GomokuMovePush = white.expect(MsgId::MsgGomokuMovePush).await?;
+        let moverClient = if isBlackTurn {
+            &mut blackClient
+        } else {
+            &mut whiteClient
+        };
+        moverClient
+            .send(
+                MsgId::MsgGomokuMoveReq,
+                &GomokuMoveReq {
+                    x: columnIndex,
+                    y: rowIndex,
+                },
+            )
+            .await?;
+        let moveResponse: GomokuMoveResp = moverClient.expect(MsgId::MsgGomokuMoveResp).await?;
+        ensure!(moveResponse.code == ErrorCode::ErrOk as i32);
+        let _: GomokuMovePush = blackClient.expect(MsgId::MsgGomokuMovePush).await?;
+        let _: GomokuMovePush = whiteClient.expect(MsgId::MsgGomokuMovePush).await?;
     }
 
-    let over_b: GomokuGameOverPush = black.expect(MsgId::MsgGomokuGameOverPush).await?;
-    let over_w: GomokuGameOverPush = white.expect(MsgId::MsgGomokuGameOverPush).await?;
+    let blackGameOverPush: GomokuGameOverPush =
+        blackClient.expect(MsgId::MsgGomokuGameOverPush).await?;
+    let whiteGameOverPush: GomokuGameOverPush =
+        whiteClient.expect(MsgId::MsgGomokuGameOverPush).await?;
     ensure!(
-        over_b.winner_color == GomokuPieceColor::GomokuPieceBlack as i32
-            && over_b.reason == GomokuGameOverReason::GomokuGameOverFiveInRow as i32
-            && over_w.winner_player_id == over_b.winner_player_id
+        blackGameOverPush.winner_color == GomokuPieceColor::GomokuPieceBlack as i32
+            && blackGameOverPush.reason == GomokuGameOverReason::GomokuGameOverFiveInRow as i32
+            && whiteGameOverPush.winner_player_id == blackGameOverPush.winner_player_id
     );
-    println!("  黑棋五连胜结算成功: details={:?}", over_b.details);
+    println!(
+        "  黑棋五连胜结算成功: details={:?}",
+        blackGameOverPush.details
+    );
 
     println!("=== [6/8] 校验积分榜与豆子榜（Redis ZSet） ===");
-    black
+    blackClient
         .send(
             MsgId::MsgRankListReq,
             &RankListReq {
@@ -456,10 +566,12 @@ async fn main() -> Result<()> {
             },
         )
         .await?;
-    let score_rank: RankListResp = black.expect(MsgId::MsgRankListResp).await?;
-    ensure!(score_rank.code == ErrorCode::ErrOk as i32 && score_rank.my_score == 1010);
+    let scoreRankResponse: RankListResp = blackClient.expect(MsgId::MsgRankListResp).await?;
+    ensure!(
+        scoreRankResponse.code == ErrorCode::ErrOk as i32 && scoreRankResponse.my_score == 1010
+    );
 
-    black
+    blackClient
         .send(
             MsgId::MsgRankListReq,
             &RankListReq {
@@ -468,97 +580,131 @@ async fn main() -> Result<()> {
             },
         )
         .await?;
-    let beans_rank: RankListResp = black.expect(MsgId::MsgRankListResp).await?;
-    ensure!(beans_rank.code == ErrorCode::ErrOk as i32 && !beans_rank.entries.is_empty());
+    let beansRankResponse: RankListResp = blackClient.expect(MsgId::MsgRankListResp).await?;
+    ensure!(
+        beansRankResponse.code == ErrorCode::ErrOk as i32 && !beansRankResponse.entries.is_empty()
+    );
     println!(
         "  双维度排行榜校验通过: scoreRank(myRank={}, myScore={}), beansRankCount={}",
-        score_rank.my_rank,
-        score_rank.my_score,
-        beans_rank.entries.len()
+        scoreRankResponse.my_rank,
+        scoreRankResponse.my_score,
+        beansRankResponse.entries.len()
     );
 
     println!("=== [7/8] 校验 72 小时终局棋谱回放 ===");
-    black.send(MsgId::MsgGomokuReplayListReq, &GomokuReplayListReq {}).await?;
-    let rep_list: GomokuReplayListResp = black.expect(MsgId::MsgGomokuReplayListResp).await?;
-    ensure!(rep_list.code == ErrorCode::ErrOk as i32 && !rep_list.games.is_empty());
-    let replay_id = rep_list.games[0].replay_id;
-
-    black
-        .send(MsgId::MsgGomokuReplayPlayReq, &GomokuReplayPlayReq { replay_id })
+    blackClient
+        .send(MsgId::MsgGomokuReplayListReq, &GomokuReplayListReq {})
         .await?;
-    let rep_play: GomokuReplayPlayResp = black.expect(MsgId::MsgGomokuReplayPlayResp).await?;
+    let replayListResponse: GomokuReplayListResp =
+        blackClient.expect(MsgId::MsgGomokuReplayListResp).await?;
     ensure!(
-        rep_play.code == ErrorCode::ErrOk as i32 && rep_play.actions.len() == 11, // 9 moves + offer_draw + reject_draw
+        replayListResponse.code == ErrorCode::ErrOk as i32 && !replayListResponse.games.is_empty()
+    );
+    let replayId = replayListResponse.games[0].replay_id;
+
+    blackClient
+        .send(
+            MsgId::MsgGomokuReplayPlayReq,
+            &GomokuReplayPlayReq {
+                replay_id: replayId,
+            },
+        )
+        .await?;
+    let replayPlayResponse: GomokuReplayPlayResp =
+        blackClient.expect(MsgId::MsgGomokuReplayPlayResp).await?;
+    ensure!(
+        replayPlayResponse.code == ErrorCode::ErrOk as i32
+            && replayPlayResponse.actions.len() == 11,
         "棋谱步数异常: {}",
-        rep_play.actions.len()
+        replayPlayResponse.actions.len()
     );
     println!(
         "  72h 棋谱回放校验通过: replayId={}, actions={}",
-        replay_id,
-        rep_play.actions.len()
+        replayId,
+        replayPlayResponse.actions.len()
     );
 
     println!("=== [8/8] 校验 Insight 集群巡检、Luban 热重载与逻辑时钟推进/重置防复活 ===");
-    let nodes: serde_json::Value = http
-        .get(format!("{}/api/nodes", args.insight))
+    let clusterNodesJson: serde_json::Value = httpClient
+        .get(format!("{}/api/nodes", robotArguments.insight))
         .send()
         .await?
         .json()
         .await?;
-    let node_arr = nodes.as_array().ok_or_else(|| anyhow!("nodes 非数组"))?;
-    println!("  Insight /api/nodes 在线节点数={}", node_arr.len());
-    ensure!(node_arr.len() >= 7);
-    for n in node_arr {
-        ensure!(n["reachable"] == true, "节点不可达: {n}");
+    let clusterNodeArray = clusterNodesJson
+        .as_array()
+        .ok_or_else(|| anyhow!("nodes 非数组"))?;
+    println!("  Insight /api/nodes 在线节点数={}", clusterNodeArray.len());
+    ensure!(clusterNodeArray.len() >= 7);
+    for nodeJson in clusterNodeArray {
+        ensure!(nodeJson["reachable"] == true, "节点不可达: {nodeJson}");
     }
 
-    let reload: serde_json::Value = http
-        .post(format!("{}/api/config/reload", args.insight))
+    let reloadConfigJson: serde_json::Value = httpClient
+        .post(format!("{}/api/config/reload", robotArguments.insight))
         .send()
         .await?
         .json()
         .await?;
-    for r in reload.as_array().unwrap() {
-        ensure!(r["ok"] == true, "配置热重载失败: {r}");
+    for reloadItem in reloadConfigJson.as_array().unwrap() {
+        ensure!(reloadItem["ok"] == true, "配置热重载失败: {reloadItem}");
     }
     println!("  全集群 7 节点 Luban 配置热重载全部成功");
 
     // 快进 73 逻辑小时 -> 棋谱应过期不可播放
-    let adv: serde_json::Value = http
-        .post(format!("{}/api/game-time/update", args.insight))
+    let advanceTimeJson: serde_json::Value = httpClient
+        .post(format!("{}/api/game-time/update", robotArguments.insight))
         .json(&serde_json::json!({ "operation": "ADD_HOURS", "deltaHours": 73 }))
         .send()
         .await?
         .json()
         .await?;
-    ensure!(adv["success"] == true, "推进逻辑时钟失败: {adv}");
+    ensure!(
+        advanceTimeJson["success"] == true,
+        "推进逻辑时钟失败: {advanceTimeJson}"
+    );
 
-    black
-        .send(MsgId::MsgGomokuReplayPlayReq, &GomokuReplayPlayReq { replay_id })
+    blackClient
+        .send(
+            MsgId::MsgGomokuReplayPlayReq,
+            &GomokuReplayPlayReq {
+                replay_id: replayId,
+            },
+        )
         .await?;
-    let rep_expired: GomokuReplayPlayResp = black.expect(MsgId::MsgGomokuReplayPlayResp).await?;
-    ensure!(rep_expired.code == ErrorCode::GomokuReplayUnavailable as i32);
+    let expiredReplayResponse: GomokuReplayPlayResp =
+        blackClient.expect(MsgId::MsgGomokuReplayPlayResp).await?;
+    ensure!(expiredReplayResponse.code == ErrorCode::GomokuReplayUnavailable as i32);
     println!("  快进 73h 后棋谱正确判定过期 (GomokuReplayUnavailable)");
 
     // 重置逻辑时钟 -> Center 提前按回拨前时间清理，棋谱绝不复活！
-    let reset: serde_json::Value = http
-        .post(format!("{}/api/game-time/reset", args.insight))
+    let resetTimeJson: serde_json::Value = httpClient
+        .post(format!("{}/api/game-time/reset", robotArguments.insight))
         .send()
         .await?
         .json()
         .await?;
-    ensure!(reset["success"] == true, "重置逻辑时钟失败: {reset}");
+    ensure!(
+        resetTimeJson["success"] == true,
+        "重置逻辑时钟失败: {resetTimeJson}"
+    );
 
-    black
-        .send(MsgId::MsgGomokuReplayPlayReq, &GomokuReplayPlayReq { replay_id })
+    blackClient
+        .send(
+            MsgId::MsgGomokuReplayPlayReq,
+            &GomokuReplayPlayReq {
+                replay_id: replayId,
+            },
+        )
         .await?;
-    let rep_after_reset: GomokuReplayPlayResp = black.expect(MsgId::MsgGomokuReplayPlayResp).await?;
-    ensure!(rep_after_reset.code == ErrorCode::GomokuReplayUnavailable as i32);
+    let afterResetReplayResponse: GomokuReplayPlayResp =
+        blackClient.expect(MsgId::MsgGomokuReplayPlayResp).await?;
+    ensure!(afterResetReplayResponse.code == ErrorCode::GomokuReplayUnavailable as i32);
     println!("  时钟重置清零后已过期棋谱彻底清理未复活！");
 
-    let _ = pb_brief;
-    black.close().await;
-    white.close().await;
+    let _ = betaPlayerBrief;
+    blackClient.close().await;
+    whiteClient.close().await;
     println!("\n[PASS] SimpleRustActor 全链路 8 大验收场景 100% 通过！");
     Ok(())
 }

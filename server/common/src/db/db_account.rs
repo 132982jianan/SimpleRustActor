@@ -14,7 +14,9 @@ pub struct DbAccount {
     #[serde(default)]
     pub login_at: Option<BsonDateTime>,
     #[serde(default)]
-    pub player_id: Option<i64>,
+    pub player_id: i64,
+    #[serde(default)]
+    pub created_at: Option<BsonDateTime>,
 }
 
 impl DbDocument for DbAccount {

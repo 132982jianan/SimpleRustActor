@@ -7,85 +7,103 @@ const MAX_LOG_BODY_LEN: usize = 4096;
 pub struct MsgLog;
 
 impl MsgLog {
-    pub fn truncate(text: &str) -> String {
-        if text.chars().count() <= MAX_LOG_BODY_LEN {
-            text.to_string()
+    pub fn truncate(contentText: &str) -> String {
+        if contentText.chars().count() <= MAX_LOG_BODY_LEN {
+            contentText.to_string()
         } else {
-            let truncated: String = text.chars().take(MAX_LOG_BODY_LEN).collect();
-            format!("{truncated}...(truncated)")
+            let truncatedText: String = contentText.chars().take(MAX_LOG_BODY_LEN).collect();
+            format!("{truncatedText}...(truncated)")
         }
     }
 
-    pub fn client_in(session_id: i64, msg_name: &str, body_summary: &str) {
+    pub fn client_in(sessionId: i64, messageName: &str, bodySummary: &str) {
         info!(
             target: "client_msg",
             "[CLIENT-IN] origin={} session={} msg={} body={}",
             current_origin(),
-            session_id,
-            msg_name,
-            Self::truncate(body_summary)
+            sessionId,
+            messageName,
+            Self::truncate(bodySummary)
         );
     }
 
-    pub fn client_out(session_id: i64, msg_name: &str, body_summary: &str) {
+    pub fn client_out(sessionId: i64, messageName: &str, bodySummary: &str) {
         info!(
             target: "client_msg",
             "[CLIENT-OUT] origin={} session={} msg={} body={}",
             current_origin(),
-            session_id,
-            msg_name,
-            Self::truncate(body_summary)
+            sessionId,
+            messageName,
+            Self::truncate(bodySummary)
         );
     }
 
-    pub fn http(method: &str, path: &str, status: u16, cost_ms: u128, body: &str) {
+    pub fn http(
+        httpMethod: &str,
+        requestPath: &str,
+        statusCode: u16,
+        costMillis: u128,
+        bodyText: &str,
+    ) {
         info!(
             target: "http_msg",
             "[HTTP] origin={} {} {} status={} cost={}ms body={}",
             current_origin(),
-            method,
-            path,
-            status,
-            cost_ms,
-            Self::truncate(body)
+            httpMethod,
+            requestPath,
+            statusCode,
+            costMillis,
+            Self::truncate(bodyText)
         );
     }
 
-    pub fn http_err(method: &str, path: &str, status: u16, cost_ms: u128, err: &str) {
+    pub fn http_err(
+        httpMethod: &str,
+        requestPath: &str,
+        statusCode: u16,
+        costMillis: u128,
+        errorText: &str,
+    ) {
         warn!(
             target: "http_msg",
             "[HTTP-ERR] origin={} {} {} status={} cost={}ms err={}",
             current_origin(),
-            method,
-            path,
-            status,
-            cost_ms,
-            Self::truncate(err)
+            httpMethod,
+            requestPath,
+            statusCode,
+            costMillis,
+            Self::truncate(errorText)
         );
     }
 
-    pub fn rpc(direction: &str, method: &str, source: &str, cost_ms: u128, status: &str) {
+    pub fn rpc(
+        direction: &str,
+        methodPath: &str,
+        sourceOrigin: &str,
+        costMillis: u128,
+        statusText: &str,
+    ) {
         info!(
             target: "rpc_msg",
             "[RPC-{}] origin={} source={} method={} cost={}ms status={}",
             direction,
             current_origin(),
-            source,
-            method,
-            cost_ms,
-            status
+            sourceOrigin,
+            methodPath,
+            costMillis,
+            statusText
         );
     }
 
-    pub fn actor(actor_desc: &str, msg_name: &str, cost_ms: u128, ok: bool) {
+    pub fn actor(actorDescription: &str, messageName: &str, costMillis: u128, success: bool) {
         info!(
             target: "actor_msg",
             "[ACTOR] origin={} actor={} msg={} cost={}ms ok={}",
             current_origin(),
-            actor_desc,
-            msg_name,
-            cost_ms,
-            ok
+            actorDescription,
+            messageName,
+            costMillis,
+            success
         );
     }
 }

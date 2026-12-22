@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuDrawOfferReq> for GomokuDrawOfferHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuDrawOfferReq: GomokuDrawOfferReq,
+        gomokuDrawOfferRequest: GomokuDrawOfferReq,
     ) {
         self.gomoku_service
-            .handle_draw_offer(playerActor, gomokuDrawOfferReq)
+            .handle_draw_offer(playerActor, gomokuDrawOfferRequest)
             .await;
     }
 }

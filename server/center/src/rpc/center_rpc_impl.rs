@@ -29,16 +29,22 @@ pub struct CenterRpcImpl {
 impl CenterRpcService for CenterRpcImpl {
     async fn player_online(
         &self,
-        request: Request<CenterPlayerOnlineAsk>,
+        grpcRequest: Request<CenterPlayerOnlineAsk>,
     ) -> Result<Response<CenterPlayerOnlineAnswer>, Status> {
-        let ask = request.into_inner();
-        let pid = ask.brief.map(|b| b.player_id).unwrap_or(0);
-        let route = self.gomoku_room_mgr_service.query_player_room(pid).await;
-        Ok(Response::new(match route {
-            Some(r) => CenterPlayerOnlineAnswer {
-                in_room: r.in_room,
-                room_id: r.room_id,
-                room_node_id: r.room_node_id,
+        let playerOnlineAsk = grpcRequest.into_inner();
+        let playerId = playerOnlineAsk
+            .brief
+            .map(|playerBrief| playerBrief.player_id)
+            .unwrap_or(0);
+        let roomRouteOption = self
+            .gomoku_room_mgr_service
+            .call_gomoku_room_mgr_actor_query_player(playerId)
+            .await;
+        Ok(Response::new(match roomRouteOption {
+            Some(roomRouteAnswer) => CenterPlayerOnlineAnswer {
+                in_room: roomRouteAnswer.in_room,
+                room_id: roomRouteAnswer.room_id,
+                room_node_id: roomRouteAnswer.room_node_id,
             },
             None => CenterPlayerOnlineAnswer::default(),
         }))
@@ -46,102 +52,111 @@ impl CenterRpcService for CenterRpcImpl {
 
     async fn player_offline(
         &self,
-        request: Request<CenterPlayerOfflineAsk>,
+        grpcRequest: Request<CenterPlayerOfflineAsk>,
     ) -> Result<Response<CenterPlayerOfflineAnswer>, Status> {
-        let ask = request.into_inner();
-        let removed_from_gomoku_match = self
+        let playerOfflineAsk = grpcRequest.into_inner();
+        let removedFromGomokuMatch = self
             .gomoku_match_service
-            .cancel_match(ask.player_id)
+            .call_gomoku_match_actor_cancel(playerOfflineAsk.player_id)
             .await
-            .map(|a| a.removed)
+            .map(|cancelAnswer| cancelAnswer.removed)
             .unwrap_or(false);
 
-        if let Some(route) = self
+        if let Some(roomRouteAnswer) = self
             .gomoku_room_mgr_service
-            .query_player_room(ask.player_id)
+            .call_gomoku_room_mgr_actor_query_player(playerOfflineAsk.player_id)
             .await
         {
-            if route.in_room {
-                let offline_ask = GomokuRoomPlayerOfflineAsk {
-                    room_id: route.room_id,
-                    player_id: ask.player_id,
+            if roomRouteAnswer.in_room {
+                let roomOfflineAsk = GomokuRoomPlayerOfflineAsk {
+                    room_id: roomRouteAnswer.room_id,
+                    player_id: playerOfflineAsk.player_id,
                 };
-                Cluster::post_gomoku_room(route.room_node_id, move |mut c| async move {
-                    c.player_offline(Cluster::request(offline_ask)).await
-                });
+                Cluster::post_gomoku_room(
+                    roomRouteAnswer.room_node_id,
+                    move |mut roomClient| async move {
+                        roomClient
+                            .player_offline(Cluster::request(roomOfflineAsk))
+                            .await
+                    },
+                );
             }
         }
 
         Ok(Response::new(CenterPlayerOfflineAnswer {
             ok: true,
-            removed_from_gomoku_match,
+            removed_from_gomoku_match: removedFromGomokuMatch,
         }))
     }
 
     async fn update_player_brief(
         &self,
-        _request: Request<CenterUpdateBriefAsk>,
+        _grpcRequest: Request<CenterUpdateBriefAsk>,
     ) -> Result<Response<CenterUpdateBriefAnswer>, Status> {
         Ok(Response::new(CenterUpdateBriefAnswer { ok: true }))
     }
 
     async fn join_gomoku_match(
         &self,
-        request: Request<CenterJoinGomokuMatchAsk>,
+        grpcRequest: Request<CenterJoinGomokuMatchAsk>,
     ) -> Result<Response<CenterJoinGomokuMatchAnswer>, Status> {
-        let ans = self
+        let joinMatchAnswer = self
             .gomoku_match_service
-            .join_match(request.into_inner())
+            .call_gomoku_match_actor_join(grpcRequest.into_inner())
             .await
             .unwrap_or(CenterJoinGomokuMatchAnswer {
                 code: ErrorCode::ErrServerBusy as i32,
                 queue_size: 0,
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(joinMatchAnswer))
     }
 
     async fn cancel_gomoku_match(
         &self,
-        request: Request<CenterCancelGomokuMatchAsk>,
+        grpcRequest: Request<CenterCancelGomokuMatchAsk>,
     ) -> Result<Response<CenterCancelGomokuMatchAnswer>, Status> {
-        let ask = request.into_inner();
-        let ans = self
+        let cancelMatchAsk = grpcRequest.into_inner();
+        let cancelMatchAnswer = self
             .gomoku_match_service
-            .cancel_match(ask.player_id)
+            .call_gomoku_match_actor_cancel(cancelMatchAsk.player_id)
             .await
             .unwrap_or(CenterCancelGomokuMatchAnswer {
                 code: ErrorCode::ErrServerBusy as i32,
                 removed: false,
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(cancelMatchAnswer))
     }
 
     async fn gomoku_room_finished(
         &self,
-        request: Request<CenterGomokuRoomFinishedAsk>,
+        grpcRequest: Request<CenterGomokuRoomFinishedAsk>,
     ) -> Result<Response<CenterGomokuRoomFinishedAnswer>, Status> {
-        let ok = self
+        let finishedOk = self
             .gomoku_room_mgr_service
-            .finish_room(request.into_inner())
+            .call_gomoku_room_mgr_actor_room_finished(grpcRequest.into_inner())
             .await;
-        Ok(Response::new(CenterGomokuRoomFinishedAnswer { ok }))
+        Ok(Response::new(CenterGomokuRoomFinishedAnswer {
+            ok: finishedOk,
+        }))
     }
 
     async fn clean_expired_gomoku_replays(
         &self,
-        request: Request<CenterCleanExpiredGomokuReplaysAsk>,
+        grpcRequest: Request<CenterCleanExpiredGomokuReplaysAsk>,
     ) -> Result<Response<CenterCleanExpiredGomokuReplaysAnswer>, Status> {
-        let ask = request.into_inner();
+        let cleanReplaysAsk = grpcRequest.into_inner();
         match self
             .gomoku_room_mgr_service
-            .clean_expired_replays(ask.cutoff_millis)
+            .clean_expired_replays(cleanReplaysAsk.cutoff_millis)
             .await
         {
-            Ok(deleted) => Ok(Response::new(CenterCleanExpiredGomokuReplaysAnswer {
+            Ok(deletedCount) => Ok(Response::new(CenterCleanExpiredGomokuReplaysAnswer {
                 ok: true,
-                deleted_count: deleted as i64,
+                deleted_count: deletedCount as i64,
             })),
-            Err(err) => Err(Status::internal(format!("清理过期五子棋棋谱失败: {err}"))),
+            Err(cleanError) => Err(Status::internal(format!(
+                "清理过期五子棋棋谱失败: {cleanError}"
+            ))),
         }
     }
 }

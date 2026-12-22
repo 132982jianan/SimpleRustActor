@@ -17,9 +17,13 @@ pub struct ChatHistoryHandler {
 
 #[async_trait]
 impl PlayerRequestHandler<ChatHistoryReq> for ChatHistoryHandler {
-    async fn handle_request(&self, playerActor: &mut PlayerActor, chatHistoryReq: ChatHistoryReq) {
+    async fn handle_request(
+        &self,
+        playerActor: &mut PlayerActor,
+        chatHistoryRequest: ChatHistoryReq,
+    ) {
         self.chat_service
-            .handle_chat_history(playerActor, chatHistoryReq)
+            .handle_chat_history(playerActor, chatHistoryRequest)
             .await;
     }
 }

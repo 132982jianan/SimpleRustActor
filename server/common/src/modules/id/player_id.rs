@@ -8,12 +8,17 @@ impl PlayerId {
     pub const SEQ_BITS: u32 = 28;
     pub const SEQ_MASK: i64 = (1i64 << Self::SEQ_BITS) - 1;
 
-    pub fn gen_player_id(seq: i64, area: i32) -> Self {
+    pub fn gen_player_id(sequenceValue: i64, areaCode: i32) -> Self {
         assert!(
-            area >= 0 && seq >= 1 && seq <= (Self::SEQ_MASK - Self::ROBOT_MAX),
-            "PlayerId 参数越界: seq={seq}, area={area}"
+            areaCode >= 0 && sequenceValue >= 1 && sequenceValue <= (Self::SEQ_MASK - Self::ROBOT_MAX),
+            "PlayerId 参数越界: sequenceValue={sequenceValue}, areaCode={areaCode}"
         );
-        Self(Self::HEADER + ((area as i64) << Self::SEQ_BITS) + Self::ROBOT_MAX + seq)
+        Self(
+            Self::HEADER
+                + ((areaCode as i64) << Self::SEQ_BITS)
+                + Self::ROBOT_MAX
+                + sequenceValue,
+        )
     }
 
     pub fn raw(&self) -> i64 {

@@ -9,7 +9,8 @@ use std::sync::Arc;
 use tracing::error;
 
 pub type EventFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
-type ErasedListener = Arc<dyn for<'a> Fn(&'a (dyn Any + Send + Sync)) -> EventFuture<'a> + Send + Sync>;
+type ErasedListener =
+    Arc<dyn for<'a> Fn(&'a (dyn Any + Send + Sync)) -> EventFuture<'a> + Send + Sync>;
 
 struct ListenerEntry {
     listener_id: String,
@@ -28,52 +29,60 @@ impl EventService {
         }
     }
 
-    pub fn subscribe<E, F>(&self, listener_id: impl Into<String>, handler: F)
+    pub fn subscribe<E, F>(&self, listenerId: impl Into<String>, handlerFunction: F)
     where
         E: EventData,
         F: for<'a> Fn(&'a E) -> EventFuture<'a> + Send + Sync + 'static,
     {
-        let listener_id = listener_id.into();
-        let type_id = TypeId::of::<E>();
-        let mut entry = self.listeners.entry(type_id).or_default();
-        if entry.iter().any(|l| l.listener_id == listener_id) {
+        let listenerId = listenerId.into();
+        let eventTypeId = TypeId::of::<E>();
+        let mut listenerEntries = self.listeners.entry(eventTypeId).or_default();
+        if listenerEntries
+            .iter()
+            .any(|existingEntry| existingEntry.listener_id == listenerId)
+        {
             panic!(
                 "事件 {} 重复订阅监听器: {}",
                 std::any::type_name::<E>(),
-                listener_id
+                listenerId
             );
         }
-        let f = Arc::new(handler);
-        let erased: ErasedListener = Arc::new(move |any_evt| {
-            let evt = any_evt
+        let sharedHandler = Arc::new(handlerFunction);
+        let erasedListener: ErasedListener = Arc::new(move |anyEvent| {
+            let typedEvent = anyEvent
                 .downcast_ref::<E>()
                 .expect("EventService 事件类型转换失败");
-            let f = f.clone();
-            Box::pin(async move { f(evt).await })
+            let handlerClone = sharedHandler.clone();
+            Box::pin(async move { handlerClone(typedEvent).await })
         });
-        entry.push(ListenerEntry {
-            listener_id,
-            handler: erased,
+        listenerEntries.push(ListenerEntry {
+            listener_id: listenerId,
+            handler: erasedListener,
         });
     }
 
     /// 在调用方当前任务内按注册顺序依次 .await 执行全部监听器；支持可选故障隔离
-    pub async fn publish<E: EventData>(&self, event: &E, isolate_failures: bool) -> Result<(), String> {
-        let Some(entries) = self.listeners.get(&TypeId::of::<E>()) else {
+    pub async fn publish<E: EventData>(
+        &self,
+        eventData: &E,
+        isolateFailures: bool,
+    ) -> Result<(), String> {
+        let Some(listenerEntries) = self.listeners.get(&TypeId::of::<E>()) else {
             return Ok(());
         };
-        let snapshot: Vec<(String, ErasedListener)> = entries
+        let listenerSnapshot: Vec<(String, ErasedListener)> = listenerEntries
             .iter()
-            .map(|e| (e.listener_id.clone(), e.handler.clone()))
+            .map(|listenerEntry| (listenerEntry.listener_id.clone(), listenerEntry.handler.clone()))
             .collect();
-        drop(entries);
+        drop(listenerEntries);
 
-        for (listener_id, handler) in snapshot {
-            if let Err(err) = handler(event as &(dyn Any + Send + Sync)).await {
-                if isolate_failures {
-                    error!("事件监听器 {} 执行失败（已隔离）: {}", listener_id, err);
+        for (listenerId, listenerHandler) in listenerSnapshot {
+            if let Err(listenerError) = listenerHandler(eventData as &(dyn Any + Send + Sync)).await
+            {
+                if isolateFailures {
+                    error!("事件监听器 {} 执行失败（已隔离）: {}", listenerId, listenerError);
                 } else {
-                    return Err(format!("事件监听器 {listener_id} 执行失败: {err}"));
+                    return Err(format!("事件监听器 {listenerId} 执行失败: {listenerError}"));
                 }
             }
         }

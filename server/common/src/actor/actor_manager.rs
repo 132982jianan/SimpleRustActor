@@ -6,14 +6,14 @@ use prost::Message;
 use std::any::{Any, TypeId};
 use std::sync::Arc;
 
-/// 绑定 DI 单例与两参 Actor 异步处理方法（自动克隆 `Inject<T>` 并装箱 Future，消除 `let m = ...` 样板）
+/// 绑定 DI 单例与两参 Actor 异步处理方法（自动克隆 `Inject<T>` 并装箱 Future，消除样板代码）
 #[macro_export]
 macro_rules! actor_fn {
-    ($dep:expr, $method:ident) => {{
-        let __dep = ($dep).arc();
-        move |ctx, ask| {
-            let __d = __dep.clone();
-            Box::pin(async move { __d.$method(ctx, ask).await })
+    ($dependency:expr, $method:ident) => {{
+        let sharedDependency = ($dependency).arc();
+        move |actorContext, askMessage| {
+            let dependencyClone = sharedDependency.clone();
+            Box::pin(async move { dependencyClone.$method(actorContext, askMessage).await })
         }
     }};
 }
@@ -21,11 +21,15 @@ macro_rules! actor_fn {
 /// 绑定 DI 单例与三参 `proto_request_spawn` 异步处理方法（携带 `spawning: bool`）
 #[macro_export]
 macro_rules! actor_spawn_fn {
-    ($dep:expr, $method:ident) => {{
-        let __dep = ($dep).arc();
-        move |ctx, ask, spawning| {
-            let __d = __dep.clone();
-            Box::pin(async move { __d.$method(ctx, ask, spawning).await })
+    ($dependency:expr, $method:ident) => {{
+        let sharedDependency = ($dependency).arc();
+        move |actorContext, askMessage, spawning| {
+            let dependencyClone = sharedDependency.clone();
+            Box::pin(async move {
+                dependencyClone
+                    .$method(actorContext, askMessage, spawning)
+                    .await
+            })
         }
     }};
 }
@@ -33,16 +37,18 @@ macro_rules! actor_spawn_fn {
 /// 绑定无状态异步函数到 Actor 消息处理器（自动装箱 Future）
 #[macro_export]
 macro_rules! actor_static_fn {
-    ($func:path) => {
-        move |ctx, ask| Box::pin($func(ctx, ask))
+    ($handlerFunction:path) => {
+        move |actorContext, askMessage| Box::pin($handlerFunction(actorContext, askMessage))
     };
 }
 
 /// 绑定无状态三参异步函数到 `proto_request_spawn`
 #[macro_export]
 macro_rules! actor_static_spawn_fn {
-    ($func:path) => {
-        move |ctx, ask, _spawning| Box::pin($func(ctx, ask))
+    ($handlerFunction:path) => {
+        move |actorContext, askMessage, _spawning| {
+            Box::pin($handlerFunction(actorContext, askMessage))
+        }
     };
 }
 
@@ -52,7 +58,7 @@ pub struct ActorBinder<Id: ActorId, S: ActorState> {
 }
 
 impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
-    pub fn proto_spawn<Ask, Answer, F>(&self, f: F) -> &Self
+    pub fn proto_spawn<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
         Answer: Message + Default + 'static,
@@ -62,11 +68,13 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
             + 'static,
     {
         self.group
-            .register_handler::<Ask, Answer, _>(true, false, move |ctx, ask, _| f(ctx, ask));
+            .register_handler::<Ask, Answer, _>(true, false, move |actorContext, askMessage, _| {
+                handlerFunction(actorContext, askMessage)
+            });
         self
     }
 
-    pub fn proto_request<Ask, Answer, F>(&self, f: F) -> &Self
+    pub fn proto_request<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
         Answer: Message + Default + 'static,
@@ -76,11 +84,13 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
             + 'static,
     {
         self.group
-            .register_handler::<Ask, Answer, _>(false, true, move |ctx, ask, _| f(ctx, ask));
+            .register_handler::<Ask, Answer, _>(false, true, move |actorContext, askMessage, _| {
+                handlerFunction(actorContext, askMessage)
+            });
         self
     }
 
-    pub fn proto_request_spawn<Ask, Answer, F>(&self, f: F) -> &Self
+    pub fn proto_request_spawn<Ask, Answer, F>(&self, handlerFunction: F) -> &Self
     where
         Ask: Message + Default + 'static,
         Answer: Message + Default + 'static,
@@ -89,7 +99,8 @@ impl<Id: ActorId, S: ActorState> ActorBinder<Id, S> {
             + Sync
             + 'static,
     {
-        self.group.register_handler::<Ask, Answer, _>(true, true, f);
+        self.group
+            .register_handler::<Ask, Answer, _>(true, true, handlerFunction);
         self
     }
 }
@@ -113,11 +124,11 @@ impl ActorManager {
     }
 
     fn group<Id: ActorId, S: ActorState>(&self) -> Arc<ActorGroup<Id, S>> {
-        let entry = self
+        let groupEntry = self
             .groups
             .entry(TypeId::of::<Id>())
             .or_insert_with(|| ActorGroup::<Id, S>::new() as Arc<dyn Any + Send + Sync>);
-        entry
+        groupEntry
             .value()
             .clone()
             .downcast::<ActorGroup<Id, S>>()
@@ -131,8 +142,8 @@ impl ActorManager {
         }
     }
 
-    /// 注册仅创建新 Actor 的消息处理器（已存在返回 None；允许携带 initial_state）
-    pub fn proto_spawn<Id, S, Ask, Answer, F>(&self, f: F)
+    /// 注册仅创建新 Actor 的消息处理器（已存在返回 None；允许携带 initialState）
+    pub fn proto_spawn<Id, S, Ask, Answer, F>(&self, handlerFunction: F)
     where
         Id: ActorId,
         S: ActorState,
@@ -143,11 +154,11 @@ impl ActorManager {
             + Sync
             + 'static,
     {
-        self.serve::<Id, S>().proto_spawn(f);
+        self.serve::<Id, S>().proto_spawn(handlerFunction);
     }
 
     /// 注册仅发送给已存在 Actor 的消息处理器（不存在返回 None）
-    pub fn proto_request<Id, S, Ask, Answer, F>(&self, f: F)
+    pub fn proto_request<Id, S, Ask, Answer, F>(&self, handlerFunction: F)
     where
         Id: ActorId,
         S: ActorState,
@@ -158,11 +169,11 @@ impl ActorManager {
             + Sync
             + 'static,
     {
-        self.serve::<Id, S>().proto_request(f);
+        self.serve::<Id, S>().proto_request(handlerFunction);
     }
 
     /// 注册不存在自动拉起、已存在直接复用的消息处理器（第三个参数 `spawning: bool` 表示本次是否新拉起）
-    pub fn proto_request_spawn<Id, S, Ask, Answer, F>(&self, f: F)
+    pub fn proto_request_spawn<Id, S, Ask, Answer, F>(&self, handlerFunction: F)
     where
         Id: ActorId,
         S: ActorState,
@@ -173,26 +184,14 @@ impl ActorManager {
             + Sync
             + 'static,
     {
-        self.serve::<Id, S>().proto_request_spawn(f);
+        self.serve::<Id, S>().proto_request_spawn(handlerFunction);
     }
 
     /// 同步等待式调用（内部通过 oneshot 回传结果；不存在或已关闭统一收敛为 None）
-    pub async fn call_proto<Id, S, Ask, Answer>(&self, id: Id, ask: Ask) -> Option<Answer>
-    where
-        Id: ActorId,
-        S: ActorState,
-        Ask: Message + Default + 'static,
-        Answer: Message + Default + 'static,
-    {
-        self.group::<Id, S>().call_proto(id, ask, None).await
-    }
-
-    /// 携带初始状态创建并等待应答（仅限 proto_spawn）
-    pub async fn call_proto_with_initial_state<Id, S, Ask, Answer>(
+    pub async fn call_proto<Id, S, Ask, Answer>(
         &self,
-        id: Id,
-        ask: Ask,
-        initial_state: S,
+        actorId: Id,
+        askMessage: Ask,
     ) -> Option<Answer>
     where
         Id: ActorId,
@@ -201,49 +200,71 @@ impl ActorManager {
         Answer: Message + Default + 'static,
     {
         self.group::<Id, S>()
-            .call_proto(id, ask, Some(initial_state))
+            .call_proto(actorId, askMessage, None)
+            .await
+    }
+
+    /// 携带初始状态创建并等待应答（仅限 proto_spawn）
+    pub async fn call_proto_with_initial_state<Id, S, Ask, Answer>(
+        &self,
+        actorId: Id,
+        askMessage: Ask,
+        initialState: S,
+    ) -> Option<Answer>
+    where
+        Id: ActorId,
+        S: ActorState,
+        Ask: Message + Default + 'static,
+        Answer: Message + Default + 'static,
+    {
+        self.group::<Id, S>()
+            .call_proto(actorId, askMessage, Some(initialState))
             .await
     }
 
     /// 单向异步投递（不等待回包）
-    pub fn post_proto<Id, S, Ask>(&self, id: Id, ask: Ask)
+    pub fn post_proto<Id, S, Ask>(&self, actorId: Id, askMessage: Ask)
     where
         Id: ActorId,
         S: ActorState,
         Ask: Message + Default + 'static,
     {
-        self.group::<Id, S>().post_proto(id, ask, None);
+        self.group::<Id, S>().post_proto(actorId, askMessage, None);
     }
 
     /// 携带初始状态单向异步创建（仅限 proto_spawn，如 SessionConnectedAsk 绑定 WS 发送句柄）
-    pub fn post_proto_with_initial_state<Id, S, Ask>(&self, id: Id, ask: Ask, initial_state: S)
-    where
+    pub fn post_proto_with_initial_state<Id, S, Ask>(
+        &self,
+        actorId: Id,
+        askMessage: Ask,
+        initialState: S,
+    ) where
         Id: ActorId,
         S: ActorState,
         Ask: Message + Default + 'static,
     {
         self.group::<Id, S>()
-            .post_proto(id, ask, Some(initial_state));
+            .post_proto(actorId, askMessage, Some(initialState));
     }
 
     /// 向同组全部活跃 Actor 广播消息
-    pub fn broadcast_proto<Id, S, Ask>(&self, ask: Ask)
+    pub fn broadcast_proto<Id, S, Ask>(&self, askMessage: Ask)
     where
         Id: ActorId,
         S: ActorState,
         Ask: Message + Clone + Default + 'static,
     {
-        self.group::<Id, S>().broadcast_proto(ask);
+        self.group::<Id, S>().broadcast_proto(askMessage);
     }
 
     /// 优雅关闭整个 Actor 组：置拒建标志 -> 广播停服消息 -> 等待全部 Actor 任务排空退出
-    pub async fn finalize_proto<Id, S, Ask>(&self, ask: Ask)
+    pub async fn finalize_proto<Id, S, Ask>(&self, askMessage: Ask)
     where
         Id: ActorId,
         S: ActorState,
         Ask: Message + Clone + Default + 'static,
     {
-        self.group::<Id, S>().finalize_proto(ask).await;
+        self.group::<Id, S>().finalize_proto(askMessage).await;
     }
 
     pub fn active_count<Id: ActorId, S: ActorState>(&self) -> usize {

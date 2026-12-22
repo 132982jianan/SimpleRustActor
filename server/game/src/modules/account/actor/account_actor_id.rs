@@ -6,8 +6,8 @@ use std::fmt;
 pub struct AccountActorId(pub String);
 
 impl fmt::Display for AccountActorId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
     }
 }
 

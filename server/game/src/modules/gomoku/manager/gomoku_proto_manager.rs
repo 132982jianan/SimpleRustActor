@@ -78,10 +78,13 @@ impl GomokuProtoManager {
     }
 
     /// 构建历史棋谱列表成功响应协议
-    pub fn build_replay_list_resp(&self, replayDocs: &[DbGomokuReplay]) -> GomokuReplayListResp {
-        let replaySummaries = replayDocs
+    pub fn build_replay_list_resp(
+        &self,
+        replayDocuments: &[DbGomokuReplay],
+    ) -> GomokuReplayListResp {
+        let replaySummaries = replayDocuments
             .iter()
-            .map(|replayDoc| replayDoc.to_summary())
+            .map(|replayDocument| replayDocument.to_summary())
             .collect();
         GomokuReplayListResp {
             code: ErrorCode::ErrOk as i32,
@@ -98,15 +101,15 @@ impl GomokuProtoManager {
     }
 
     /// 构建单局棋谱完整回放响应协议
-    pub fn build_replay_play_resp(&self, replayDoc: &DbGomokuReplay) -> GomokuReplayPlayResp {
-        let replayActions = replayDoc
+    pub fn build_replay_play_resp(&self, replayDocument: &DbGomokuReplay) -> GomokuReplayPlayResp {
+        let replayActions = replayDocument
             .actions
             .iter()
-            .map(|actionDoc| actionDoc.to_proto())
+            .map(|actionDocument| actionDocument.to_proto())
             .collect();
         GomokuReplayPlayResp {
             code: ErrorCode::ErrOk as i32,
-            replay_id: replayDoc.replay_id,
+            replay_id: replayDocument.replay_id,
             actions: replayActions,
         }
     }

@@ -27,172 +27,201 @@ pub struct GomokuMatchManager {
 impl GomokuMatchManager {
     pub async fn handle_join(
         &self,
-        ctx: &mut GomokuMatchActor,
-        ask: CenterJoinGomokuMatchAsk,
+        gomokuMatchActor: &mut GomokuMatchActor,
+        centerJoinGomokuMatchAsk: CenterJoinGomokuMatchAsk,
     ) -> Result<CenterJoinGomokuMatchAnswer, String> {
-        let state = ctx.state_or_insert_with(Default::default);
-        let Some(brief) = ask.brief else {
+        let matchState = gomokuMatchActor.state_or_insert_with(Default::default);
+        let Some(playerBrief) = centerJoinGomokuMatchAsk.brief else {
             return Ok(CenterJoinGomokuMatchAnswer {
                 code: ErrorCode::ErrInvalidParam as i32,
-                queue_size: state.queue.len() as i32,
+                queue_size: matchState.queue.len() as i32,
             });
         };
-        let pid = brief.player_id;
-        if state.queued_player_ids.contains(&pid) {
+        let playerId = playerBrief.player_id;
+        if matchState.queued_player_ids.contains(&playerId) {
             return Ok(CenterJoinGomokuMatchAnswer {
                 code: ErrorCode::MatchAlreadyInQueue as i32,
-                queue_size: state.queue.len() as i32,
+                queue_size: matchState.queue.len() as i32,
             });
         }
 
-        if let Some(route) = self.gomoku_room_mgr_service.query_player_room(pid).await {
-            if route.in_room {
+        if let Some(roomRouteAnswer) = self
+            .gomoku_room_mgr_service
+            .call_gomoku_room_mgr_actor_query_player(playerId)
+            .await
+        {
+            if roomRouteAnswer.in_room {
                 return Ok(CenterJoinGomokuMatchAnswer {
                     code: ErrorCode::MatchAlreadyInRoom as i32,
-                    queue_size: state.queue.len() as i32,
+                    queue_size: matchState.queue.len() as i32,
                 });
             }
         }
 
-        let entry = MatchQueueEntry {
-            brief,
-            game_node_id: ask.game_node_id,
+        let queueEntry = MatchQueueEntry {
+            brief: playerBrief,
+            game_node_id: centerJoinGomokuMatchAsk.game_node_id,
         };
-        state.queued_player_ids.insert(pid);
-        state.queue.push_back(entry);
+        matchState.queued_player_ids.insert(playerId);
+        matchState.queue.push_back(queueEntry);
 
-        if state.queue.len() >= 2 {
-            let p1 = state.queue.pop_front().unwrap();
-            let p2 = state.queue.pop_front().unwrap();
-            state.queued_player_ids.remove(&p1.brief.player_id);
-            state.queued_player_ids.remove(&p2.brief.player_id);
+        if matchState.queue.len() >= 2 {
+            let firstEntry = matchState.queue.pop_front().unwrap();
+            let secondEntry = matchState.queue.pop_front().unwrap();
+            matchState
+                .queued_player_ids
+                .remove(&firstEntry.brief.player_id);
+            matchState
+                .queued_player_ids
+                .remove(&secondEntry.brief.player_id);
 
-            let Some(room_node) =
+            let Some(roomNodeInfo) =
                 NacosServiceDiscovery::global().choose_round_robin(NodeKind::Room)
             else {
                 warn!("无可用 Room 节点，匹配回退重新入队");
-                state.queued_player_ids.insert(p1.brief.player_id);
-                state.queue.push_front(p1);
+                matchState
+                    .queued_player_ids
+                    .insert(firstEntry.brief.player_id);
+                matchState.queue.push_front(firstEntry);
                 return Ok(CenterJoinGomokuMatchAnswer {
                     code: ErrorCode::ErrServerBusy as i32,
-                    queue_size: state.queue.len() as i32,
+                    queue_size: matchState.queue.len() as i32,
                 });
             };
 
-            let room_id = match self.id_service.new_gomoku_room_id().await {
-                Ok(id) => id,
-                Err(err) => {
-                    warn!("分配五子棋房间 ID 失败: {:?}", err);
-                    state.queued_player_ids.insert(p1.brief.player_id);
-                    state.queue.push_front(p1);
+            let roomId = match self.id_service.new_gomoku_room_id().await {
+                Ok(allocatedRoomId) => allocatedRoomId,
+                Err(allocateError) => {
+                    warn!("分配五子棋房间 ID 失败: {:?}", allocateError);
+                    matchState
+                        .queued_player_ids
+                        .insert(firstEntry.brief.player_id);
+                    matchState.queue.push_front(firstEntry);
                     return Ok(CenterJoinGomokuMatchAnswer {
                         code: ErrorCode::ErrServerBusy as i32,
-                        queue_size: state.queue.len() as i32,
+                        queue_size: matchState.queue.len() as i32,
                     });
                 }
             };
 
-            let p1_is_black = rand::thread_rng().gen_bool(0.5);
-            let (black, white) = if p1_is_black { (p1, p2) } else { (p2, p1) };
+            let firstIsBlack = rand::thread_rng().gen_bool(0.5);
+            let (blackEntry, whiteEntry) = if firstIsBlack {
+                (firstEntry, secondEntry)
+            } else {
+                (secondEntry, firstEntry)
+            };
 
-            let create_ask = GomokuRoomCreateAsk {
-                room_id,
+            let roomCreateAsk = GomokuRoomCreateAsk {
+                room_id: roomId,
                 players: vec![
                     GomokuRoomPlayerInit {
-                        brief: Some(black.brief.clone()),
-                        game_node_id: black.game_node_id,
+                        brief: Some(blackEntry.brief.clone()),
+                        game_node_id: blackEntry.game_node_id,
                         color: 1,
                     },
                     GomokuRoomPlayerInit {
-                        brief: Some(white.brief.clone()),
-                        game_node_id: white.game_node_id,
+                        brief: Some(whiteEntry.brief.clone()),
+                        game_node_id: whiteEntry.game_node_id,
                         color: 2,
                     },
                 ],
             };
 
-            let room_node_id = room_node.node_id.id();
-            let create_ans = Cluster::call_gomoku_room(room_node_id, |mut c| async move {
-                c.create_gomoku_room(Cluster::request(create_ask)).await
-            })
-            .await;
+            let roomNodeId = roomNodeInfo.node_id.id();
+            let roomCreateAnswer =
+                Cluster::call_gomoku_room(roomNodeId, |mut roomClient| async move {
+                    roomClient
+                        .create_gomoku_room(Cluster::request(roomCreateAsk))
+                        .await
+                })
+                .await;
 
-            if !create_ans.as_ref().map(|a| a.ok).unwrap_or(false) {
+            if !roomCreateAnswer
+                .as_ref()
+                .map(|answer| answer.ok)
+                .unwrap_or(false)
+            {
                 warn!(
                     "调用 room{} 创建五子棋房间 {} 失败，将首位玩家放回队列",
-                    room_node_id, room_id
+                    roomNodeId, roomId
                 );
-                let first_back = if p1_is_black { black } else { white };
-                state.queued_player_ids.insert(first_back.brief.player_id);
-                state.queue.push_front(first_back);
+                let restoredFirstEntry = if firstIsBlack { blackEntry } else { whiteEntry };
+                matchState
+                    .queued_player_ids
+                    .insert(restoredFirstEntry.brief.player_id);
+                matchState.queue.push_front(restoredFirstEntry);
                 return Ok(CenterJoinGomokuMatchAnswer {
                     code: ErrorCode::ErrServerBusy as i32,
-                    queue_size: state.queue.len() as i32,
+                    queue_size: matchState.queue.len() as i32,
                 });
             }
 
             self.gomoku_room_mgr_service
-                .register_room(
-                    room_id,
-                    room_node_id,
-                    vec![black.brief.player_id, white.brief.player_id],
+                .call_gomoku_room_mgr_actor_register(
+                    roomId,
+                    roomNodeId,
+                    vec![blackEntry.brief.player_id, whiteEntry.brief.player_id],
                 )
                 .await;
 
             info!(
                 "五子棋匹配成功: roomId={}, roomNode=room{}, black={}({}), white={}({})",
-                room_id,
-                room_node_id,
-                black.brief.player_id,
-                black.brief.nickname,
-                white.brief.player_id,
-                white.brief.nickname
+                roomId,
+                roomNodeId,
+                blackEntry.brief.player_id,
+                blackEntry.brief.nickname,
+                whiteEntry.brief.player_id,
+                whiteEntry.brief.nickname
             );
 
-            let black_notify = GameGomokuMatchSuccessAsk {
-                player_id: black.brief.player_id,
-                room_id,
-                room_node_id,
-                opponent_id: white.brief.player_id,
-                opponent_name: white.brief.nickname.clone(),
+            let blackNotifyAsk = GameGomokuMatchSuccessAsk {
+                player_id: blackEntry.brief.player_id,
+                room_id: roomId,
+                room_node_id: roomNodeId,
+                opponent_id: whiteEntry.brief.player_id,
+                opponent_name: whiteEntry.brief.nickname.clone(),
                 my_color: 1,
             };
-            Cluster::post_game(black.game_node_id, move |mut c| async move {
-                c.notify_gomoku_match_success(Cluster::request(black_notify))
+            Cluster::post_game(blackEntry.game_node_id, move |mut gameClient| async move {
+                gameClient
+                    .notify_gomoku_match_success(Cluster::request(blackNotifyAsk))
                     .await
             });
 
-            let white_notify = GameGomokuMatchSuccessAsk {
-                player_id: white.brief.player_id,
-                room_id,
-                room_node_id,
-                opponent_id: black.brief.player_id,
-                opponent_name: black.brief.nickname.clone(),
+            let whiteNotifyAsk = GameGomokuMatchSuccessAsk {
+                player_id: whiteEntry.brief.player_id,
+                room_id: roomId,
+                room_node_id: roomNodeId,
+                opponent_id: blackEntry.brief.player_id,
+                opponent_name: blackEntry.brief.nickname.clone(),
                 my_color: 2,
             };
-            Cluster::post_game(white.game_node_id, move |mut c| async move {
-                c.notify_gomoku_match_success(Cluster::request(white_notify))
+            Cluster::post_game(whiteEntry.game_node_id, move |mut gameClient| async move {
+                gameClient
+                    .notify_gomoku_match_success(Cluster::request(whiteNotifyAsk))
                     .await
             });
         }
 
         Ok(CenterJoinGomokuMatchAnswer {
             code: ErrorCode::ErrOk as i32,
-            queue_size: state.queue.len() as i32,
+            queue_size: matchState.queue.len() as i32,
         })
     }
 
     pub async fn handle_cancel(
         &self,
-        ctx: &mut GomokuMatchActor,
-        ask: CenterCancelGomokuMatchAsk,
+        gomokuMatchActor: &mut GomokuMatchActor,
+        centerCancelGomokuMatchAsk: CenterCancelGomokuMatchAsk,
     ) -> Result<CenterCancelGomokuMatchAnswer, String> {
-        let state = ctx.state_or_insert_with(Default::default);
-        let removed = state.queued_player_ids.remove(&ask.player_id);
+        let matchState = gomokuMatchActor.state_or_insert_with(Default::default);
+        let removed = matchState
+            .queued_player_ids
+            .remove(&centerCancelGomokuMatchAsk.player_id);
         if removed {
-            state
+            matchState
                 .queue
-                .retain(|entry| entry.brief.player_id != ask.player_id);
+                .retain(|queueEntry| queueEntry.brief.player_id != centerCancelGomokuMatchAsk.player_id);
             Ok(CenterCancelGomokuMatchAnswer {
                 code: ErrorCode::ErrOk as i32,
                 removed: true,

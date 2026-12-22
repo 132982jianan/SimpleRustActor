@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuReplayListReq> for GomokuReplayListHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuReplayListReq: GomokuReplayListReq,
+        gomokuReplayListRequest: GomokuReplayListReq,
     ) {
         self.gomoku_service
-            .handle_replay_list(playerActor, gomokuReplayListReq)
+            .handle_replay_list(playerActor, gomokuReplayListRequest)
             .await;
     }
 }

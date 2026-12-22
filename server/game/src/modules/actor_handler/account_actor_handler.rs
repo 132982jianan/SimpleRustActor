@@ -1,18 +1,18 @@
 use crate::modules::account::actor::{AccountActorId, AccountActorState};
-use crate::modules::account::manager::AccountManager;
+use crate::modules::account::AccountService;
 use common::actor::ActorManager;
-use common::{actor_fn, actor_spawn_fn};
 use common::di::{Inject, Injectable};
 use common::service::ActorHandler;
+use common::{actor_fn, actor_spawn_fn};
 
 /*
- 功能：AccountActor 的消息注册入口。
+ 功能：AccountActor 的消息注册入口（对齐 SimpleKtActor AccountActorHandler）。
  */
 #[derive(Default, Injectable)]
 pub struct AccountActorHandler {
-    // 账号核心管理器：处理跨服原子占位登录、顶号互踢、登出释放与上行消息路由
+    // 账号领域服务：统一承接 AccountActor 邮箱内的原子占位登录、互踢、登出与上行路由
     #[inject]
-    account_manager: Inject<AccountManager>,
+    account_service: Inject<AccountService>,
 }
 
 impl ActorHandler for AccountActorHandler {
@@ -20,26 +20,26 @@ impl ActorHandler for AccountActorHandler {
         "AccountActorHandler"
     }
 
-    fn register_handlers(&self, manager: &ActorManager) {
-        let binder = manager.serve::<AccountActorId, AccountActorState>();
+    fn register_handlers(&self, actorManager: &ActorManager) {
+        let actorBinder = actorManager.serve::<AccountActorId, AccountActorState>();
 
         /*******************玩家请求*******************/
 
-        //功能：（Game.SessionActor -> Game.AccountActor）转发账号阶段与角色阶段的客户端上行业务消息。
-        binder.proto_request(actor_fn!(self.account_manager, handle_client_msg));
+        //功能：（Game.SessionActor -> Game.AccountActor）为登录账号原子占位并绑定本地会话，重复登录时处理旧会话。
+        actorBinder.proto_request_spawn(actor_spawn_fn!(self.account_service, handle_login));
+
+        //功能：（Game.SessionActor -> Game.AccountActor）处理选服和角色登录，并将已登录角色的业务消息投递给 PlayerActor。
+        actorBinder.proto_request(actor_fn!(self.account_service, handle_client_msg));
 
         /*******************非玩家请求*******************/
 
-        //功能：（Game.SessionActor -> Game.AccountActor）执行本服防重与跨服 MongoDB 原子账号占位。
-        binder.proto_request_spawn(actor_spawn_fn!(self.account_manager, handle_login));
+        //功能：（Game.SessionActor -> Game.AccountActor）核对会话 ID 后将心跳转发至在线 PlayerActor。
+        actorBinder.proto_request(actor_fn!(self.account_service, handle_heartbeat));
 
-        //功能：（Game.GameRpcImpl -> Game.AccountActor）响应跨服互踢请求，踢出旧连接、登出角色并释放占位。
-        binder.proto_request(actor_fn!(self.account_manager, handle_kick));
+        //功能：（Game.SessionActor -> Game.AccountActor）核对本地会话 ID，释放对应账号占位并通知玩家下线。
+        actorBinder.proto_request(actor_fn!(self.account_service, handle_logout));
 
-        //功能：（Game.SessionActor -> Game.AccountActor）响应会话断开或停服登出，通知角色存盘并释放账号占位。
-        binder.proto_request(actor_fn!(self.account_manager, handle_logout));
-
-        //功能：（Game.SessionActor -> Game.AccountActor）转发客户端心跳至在线 PlayerActor 驱动跨天检查。
-        binder.proto_request(actor_fn!(self.account_manager, handle_heartbeat));
+        //功能：（新 Game.AccountActor -> 旧 Game.AccountActor，或本机 GameStart.stop -> Game.AccountActor）清理旧账号会话和占位，并通知 SessionActor 踢下旧连接。
+        actorBinder.proto_request(actor_fn!(self.account_service, handle_kick));
     }
 }

@@ -24,37 +24,38 @@ pub struct DaemonRpcImpl {
 
 impl DaemonRpcImpl {
     pub fn from_container(container: &Container) -> Self {
-        let inst = Self::default();
-        let _ = inst.inject(container);
-        inst
+        let daemonInstance = Self::default();
+        let _ = daemonInstance.inject(container);
+        daemonInstance
     }
 
     fn read_memory_mb() -> (i64, i64) {
-        let used_mb = read_linux_vm_rss_mb().unwrap_or_else(|| {
-            let mut sys = System::new();
-            let pid = sysinfo::get_current_pid().ok();
-            if let Some(pid) = pid {
-                sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-                if let Some(p) = sys.process(pid) {
-                    return (p.memory() / (1024 * 1024)) as i64;
+        let usedMemoryMb = read_linux_vm_rss_mb().unwrap_or_else(|| {
+            let mut systemMonitor = System::new();
+            let currentPidOption = sysinfo::get_current_pid().ok();
+            if let Some(currentPid) = currentPidOption {
+                systemMonitor
+                    .refresh_processes(sysinfo::ProcessesToUpdate::Some(&[currentPid]), true);
+                if let Some(currentProcess) = systemMonitor.process(currentPid) {
+                    return (currentProcess.memory() / (1024 * 1024)) as i64;
                 }
             }
             0
         });
 
-        let mut sys = System::new();
-        sys.refresh_memory();
-        let max_mb = (sys.total_memory() / (1024 * 1024)) as i64;
-        (used_mb, max_mb)
+        let mut systemMonitor = System::new();
+        systemMonitor.refresh_memory();
+        let maxMemoryMb = (systemMonitor.total_memory() / (1024 * 1024)) as i64;
+        (usedMemoryMb, maxMemoryMb)
     }
 }
 
 fn read_linux_vm_rss_mb() -> Option<i64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    for line in status.lines() {
-        if let Some(rest) = line.strip_prefix("VmRSS:") {
-            let kb: i64 = rest.split_whitespace().next()?.parse().ok()?;
-            return Some(kb / 1024);
+    let statusContent = std::fs::read_to_string("/proc/self/status").ok()?;
+    for lineText in statusContent.lines() {
+        if let Some(remainder) = lineText.strip_prefix("VmRSS:") {
+            let rssKilobytes: i64 = remainder.split_whitespace().next()?.parse().ok()?;
+            return Some(rssKilobytes / 1024);
         }
     }
     None
@@ -64,66 +65,66 @@ fn read_linux_vm_rss_mb() -> Option<i64> {
 impl DaemonRpcService for DaemonRpcImpl {
     async fn update_game_time(
         &self,
-        request: Request<DaemonUpdateGameTimeAsk>,
+        grpcRequest: Request<DaemonUpdateGameTimeAsk>,
     ) -> Result<Response<DaemonUpdateGameTimeAnswer>, Status> {
-        let ask = request.into_inner();
-        let info = NodeContext::self_node_info();
+        let updateTimeAsk = grpcRequest.into_inner();
+        let nodeInfo = NodeContext::self_node_info();
         let (applied, message) = match self
             .game_time_service
-            .apply_local_offset(ask.offset_millis, ask.force_reset)
+            .apply_local_offset(updateTimeAsk.offset_millis, updateTimeAsk.force_reset)
         {
             Ok(_) => (true, "OK".to_string()),
-            Err(err) => (false, err),
+            Err(applyError) => (false, applyError),
         };
-        let clock = GameClock::global();
+        let gameClock = GameClock::global();
         Ok(Response::new(DaemonUpdateGameTimeAnswer {
-            node_kind: info.kind.as_str().to_string(),
-            node_id: info.node_id.id(),
+            node_kind: nodeInfo.kind.as_str().to_string(),
+            node_id: nodeInfo.node_id.id(),
             applied,
-            current_offset_millis: clock.offset_millis(),
-            current_game_time_millis: clock.now_millis(),
+            current_offset_millis: gameClock.offset_millis(),
+            current_game_time_millis: gameClock.now_millis(),
             message,
         }))
     }
 
     async fn node_status(
         &self,
-        _request: Request<DaemonNodeStatusAsk>,
+        _grpcRequest: Request<DaemonNodeStatusAsk>,
     ) -> Result<Response<DaemonNodeStatusAnswer>, Status> {
-        let info = NodeContext::self_node_info();
-        let clock = GameClock::global();
-        let (used_memory_mb, max_memory_mb) = Self::read_memory_mb();
-        let cpus = std::thread::available_parallelism()
-            .map(|n| n.get() as i32)
+        let nodeInfo = NodeContext::self_node_info();
+        let gameClock = GameClock::global();
+        let (usedMemoryMb, maxMemoryMb) = Self::read_memory_mb();
+        let availableProcessors = std::thread::available_parallelism()
+            .map(|parallelism| parallelism.get() as i32)
             .unwrap_or(1);
 
         Ok(Response::new(DaemonNodeStatusAnswer {
-            node_kind: info.kind.as_str().to_string(),
-            node_id: info.node_id.id(),
-            process_name: info.process_name.clone(),
-            start_instant: info.start_instant,
+            node_kind: nodeInfo.kind.as_str().to_string(),
+            node_id: nodeInfo.node_id.id(),
+            process_name: nodeInfo.process_name.clone(),
+            start_instant: nodeInfo.start_instant,
             system_time_millis: GameClock::system_millis(),
-            game_time_millis: clock.now_millis(),
-            offset_millis: clock.offset_millis(),
-            used_memory_mb,
-            max_memory_mb,
-            available_processors: cpus,
+            game_time_millis: gameClock.now_millis(),
+            offset_millis: gameClock.offset_millis(),
+            used_memory_mb: usedMemoryMb,
+            max_memory_mb: maxMemoryMb,
+            available_processors: availableProcessors,
         }))
     }
 
     async fn reload_config(
         &self,
-        _request: Request<DaemonReloadConfigAsk>,
+        _grpcRequest: Request<DaemonReloadConfigAsk>,
     ) -> Result<Response<DaemonReloadConfigAnswer>, Status> {
-        let info = NodeContext::self_node_info();
-        let (ok, message) = match self.config_service.reload().await {
+        let nodeInfo = NodeContext::self_node_info();
+        let (reloadOk, message) = match self.config_service.reload().await {
             Ok(_) => (true, "配置热重载成功".to_string()),
-            Err(err) => (false, format!("配置热重载失败: {err}")),
+            Err(reloadError) => (false, format!("配置热重载失败: {reloadError}")),
         };
         Ok(Response::new(DaemonReloadConfigAnswer {
-            node_kind: info.kind.as_str().to_string(),
-            node_id: info.node_id.id(),
-            ok,
+            node_kind: nodeInfo.kind.as_str().to_string(),
+            node_id: nodeInfo.node_id.id(),
+            ok: reloadOk,
             message,
         }))
     }

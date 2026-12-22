@@ -27,27 +27,27 @@ impl ServiceRegistry {
     }
 
     /// 注册普通单例（不参与三阶段生命周期）
-    pub fn register_singleton<T: Send + Sync + 'static>(&self, inst: Arc<T>) {
-        let type_id = TypeId::of::<T>();
-        if self.singletons.contains_key(&type_id) {
+    pub fn register_singleton<T: Send + Sync + 'static>(&self, instance: Arc<T>) {
+        let typeId = TypeId::of::<T>();
+        if self.singletons.contains_key(&typeId) {
             panic!("重复注册单例类型: {}", std::any::type_name::<T>());
         }
-        self.singletons.insert(type_id, inst);
+        self.singletons.insert(typeId, instance);
     }
 
     /// 注册带三阶段生命周期的 Service 单例
-    pub fn register_service<T: Service>(&self, inst: Arc<T>) {
-        let type_id = TypeId::of::<T>();
-        if self.singletons.contains_key(&type_id) {
+    pub fn register_service<T: Service>(&self, instance: Arc<T>) {
+        let typeId = TypeId::of::<T>();
+        if self.singletons.contains_key(&typeId) {
             panic!("重复注册服务类型: {}", std::any::type_name::<T>());
         }
-        self.singletons.insert(type_id, inst.clone());
-        self.services.write().unwrap().push(inst);
+        self.singletons.insert(typeId, instance.clone());
+        self.services.write().unwrap().push(instance);
     }
 
     /// 注册 ActorHandler（在节点启动期统一挂载邮箱处理器）
-    pub fn register_actor_handler<T: ActorHandler>(&self, handler: Arc<T>) {
-        self.actor_handlers.write().unwrap().push(handler);
+    pub fn register_actor_handler<T: ActorHandler>(&self, actorHandler: Arc<T>) {
+        self.actor_handlers.write().unwrap().push(actorHandler);
     }
 
     /// 按类型获取已注册单例（未注册直接 panic，保障启动期暴露装配问题）
@@ -62,9 +62,9 @@ impl ServiceRegistry {
     }
 
     pub fn ordered_services(&self) -> Vec<Arc<dyn Service>> {
-        let mut list = self.services.read().unwrap().clone();
-        list.sort_by_key(|s| s.order());
-        list
+        let mut serviceList = self.services.read().unwrap().clone();
+        serviceList.sort_by_key(|service| service.order());
+        serviceList
     }
 
     pub fn actor_handlers(&self) -> Vec<Arc<dyn ActorHandler>> {

@@ -13,31 +13,36 @@ pub struct GomokuRoomMgrManager;
 
 impl GomokuRoomMgrManager {
     pub async fn handle_register(
-        ctx: &mut GomokuRoomMgrActor,
-        ask: GomokuRoomMgrRegisterAsk,
+        gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
+        gomokuRoomMgrRegisterAsk: GomokuRoomMgrRegisterAsk,
     ) -> Result<GomokuRoomMgrRegisterAnswer, String> {
-        let state = ctx.state_or_insert_with(Default::default);
-        let route = RoomRoute {
-            room_id: ask.room_id,
-            room_node_id: ask.room_node_id,
+        let roomManagerState = gomokuRoomMgrActor.state_or_insert_with(Default::default);
+        let roomRoute = RoomRoute {
+            room_id: gomokuRoomMgrRegisterAsk.room_id,
+            room_node_id: gomokuRoomMgrRegisterAsk.room_node_id,
         };
-        for &pid in &ask.player_ids {
-            state.player_to_room.insert(pid, route);
+        for &playerId in &gomokuRoomMgrRegisterAsk.player_ids {
+            roomManagerState.player_to_room.insert(playerId, roomRoute);
         }
-        state.room_to_players.insert(ask.room_id, ask.player_ids);
+        roomManagerState
+            .room_to_players
+            .insert(gomokuRoomMgrRegisterAsk.room_id, gomokuRoomMgrRegisterAsk.player_ids);
         Ok(GomokuRoomMgrRegisterAnswer { ok: true })
     }
 
     pub async fn handle_query_player(
-        ctx: &mut GomokuRoomMgrActor,
-        ask: GomokuRoomMgrQueryPlayerAsk,
+        gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
+        gomokuRoomMgrQueryPlayerAsk: GomokuRoomMgrQueryPlayerAsk,
     ) -> Result<GomokuRoomMgrQueryPlayerAnswer, String> {
-        let state = ctx.state_or_insert_with(Default::default);
-        if let Some(route) = state.player_to_room.get(&ask.player_id) {
+        let roomManagerState = gomokuRoomMgrActor.state_or_insert_with(Default::default);
+        if let Some(roomRoute) = roomManagerState
+            .player_to_room
+            .get(&gomokuRoomMgrQueryPlayerAsk.player_id)
+        {
             Ok(GomokuRoomMgrQueryPlayerAnswer {
                 in_room: true,
-                room_id: route.room_id,
-                room_node_id: route.room_node_id,
+                room_id: roomRoute.room_id,
+                room_node_id: roomRoute.room_node_id,
             })
         } else {
             Ok(GomokuRoomMgrQueryPlayerAnswer {
@@ -49,52 +54,55 @@ impl GomokuRoomMgrManager {
     }
 
     pub async fn handle_room_finished(
-        ctx: &mut GomokuRoomMgrActor,
-        ask: CenterGomokuRoomFinishedAsk,
+        gomokuRoomMgrActor: &mut GomokuRoomMgrActor,
+        centerGomokuRoomFinishedAsk: CenterGomokuRoomFinishedAsk,
     ) -> Result<CenterGomokuRoomFinishedAnswer, String> {
-        let state = ctx.state_or_insert_with(Default::default);
-        if let Some(pids) = state.room_to_players.remove(&ask.room_id) {
-            for pid in pids {
-                if state
+        let roomManagerState = gomokuRoomMgrActor.state_or_insert_with(Default::default);
+        if let Some(registeredPlayerIds) = roomManagerState
+            .room_to_players
+            .remove(&centerGomokuRoomFinishedAsk.room_id)
+        {
+            for playerId in registeredPlayerIds {
+                if roomManagerState
                     .player_to_room
-                    .get(&pid)
-                    .map(|r| r.room_id == ask.room_id)
+                    .get(&playerId)
+                    .map(|roomRoute| roomRoute.room_id == centerGomokuRoomFinishedAsk.room_id)
                     .unwrap_or(false)
                 {
-                    state.player_to_room.remove(&pid);
+                    roomManagerState.player_to_room.remove(&playerId);
                 }
             }
         }
-        for pid in ask.player_ids {
-            if state
+        for playerId in centerGomokuRoomFinishedAsk.player_ids {
+            if roomManagerState
                 .player_to_room
-                .get(&pid)
-                .map(|r| r.room_id == ask.room_id)
+                .get(&playerId)
+                .map(|roomRoute| roomRoute.room_id == centerGomokuRoomFinishedAsk.room_id)
                 .unwrap_or(false)
             {
-                state.player_to_room.remove(&pid);
+                roomManagerState.player_to_room.remove(&playerId);
             }
         }
         Ok(CenterGomokuRoomFinishedAnswer { ok: true })
     }
 
-    /// 清理 expireAt <= cutoff 的过期五子棋棋谱文档
-    pub async fn clean_expired_replays(cutoff_millis: i64) -> anyhow::Result<u64> {
-        let actual_cutoff = if cutoff_millis > 0 {
-            cutoff_millis
+    /// 清理 expireAt <= cutoffMillis 的过期五子棋棋谱文档
+    pub async fn clean_expired_replays(cutoffMillis: i64) -> anyhow::Result<u64> {
+        let actualCutoffMillis = if cutoffMillis > 0 {
+            cutoffMillis
         } else {
             GameClock::global().now_millis()
         };
-        let filter = doc! {
-            "expireAt": { "$lte": BsonDateTime::from_millis(actual_cutoff) }
+        let queryFilter = doc! {
+            "expireAt": { "$lte": BsonDateTime::from_millis(actualCutoffMillis) }
         };
-        let deleted = Db::global().db_gomoku_replay.delete_many(filter).await?;
-        if deleted > 0 {
+        let deletedCount = Db::global().db_gomoku_replay.delete_many(queryFilter).await?;
+        if deletedCount > 0 {
             info!(
                 "已清理过期五子棋棋谱: cutoff={}ms, deleted={}",
-                actual_cutoff, deleted
+                actualCutoffMillis, deletedCount
             );
         }
-        Ok(deleted)
+        Ok(deletedCount)
     }
 }

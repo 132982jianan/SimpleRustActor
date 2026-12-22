@@ -50,22 +50,22 @@ impl NodeKind {
 }
 
 impl fmt::Display for NodeKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
     }
 }
 
 impl FromStr for NodeKind {
     type Err = String;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.trim().to_ascii_lowercase().as_str() {
+    fn from_str(rawKind: &str) -> Result<Self, Self::Err> {
+        match rawKind.trim().to_ascii_lowercase().as_str() {
             "portal" => Ok(NodeKind::Portal),
             "game" => Ok(NodeKind::Game),
             "center" => Ok(NodeKind::Center),
             "room" => Ok(NodeKind::Room),
             "insight" => Ok(NodeKind::Insight),
-            other => Err(format!("不支持的节点类型: {other}")),
+            unsupportedKind => Err(format!("不支持的节点类型: {unsupportedKind}")),
         }
     }
 }

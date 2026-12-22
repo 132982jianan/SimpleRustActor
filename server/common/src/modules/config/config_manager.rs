@@ -6,7 +6,8 @@ use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use tracing::info;
 
-const BUILTIN_GLOBAL_JSON: &str = include_str!("../../../resources/config/json/tbglobalconfig.json");
+const BUILTIN_GLOBAL_JSON: &str =
+    include_str!("../../../resources/config/json/tbglobalconfig.json");
 const BUILTIN_SHOP_JSON: &str = include_str!("../../../resources/config/json/tbshopconfig.json");
 const BUILTIN_RANK_JSON: &str = include_str!("../../../resources/config/json/tbrankconfig.json");
 
@@ -26,62 +27,66 @@ impl ConfigManager {
         }
     }
 
-    pub fn register_module(&self, module: Arc<dyn ConfigModule>) {
-        self.modules.write().unwrap().push(module);
+    pub fn register_module(&self, configModule: Arc<dyn ConfigModule>) {
+        self.modules.write().unwrap().push(configModule);
     }
 
     pub fn current_tables(&self) -> Option<Arc<cfg::Tables>> {
         self.current.load().as_ref().clone()
     }
 
-    fn resolve_json_str(file_stem: &str) -> Result<String> {
-        let filename = format!("{file_stem}.json");
-        let candidates = [
-            PathBuf::from(format!("../config/json/{filename}")),
-            PathBuf::from(format!("config/json/{filename}")),
-            PathBuf::from(format!("common/resources/config/json/{filename}")),
+    fn resolve_json_str(fileStem: &str) -> Result<String> {
+        let fileName = format!("{fileStem}.json");
+        let candidatePaths = [
+            PathBuf::from(format!("../config/json/{fileName}")),
+            PathBuf::from(format!("config/json/{fileName}")),
+            PathBuf::from(format!("common/resources/config/json/{fileName}")),
         ];
-        for path in &candidates {
-            if path.exists() {
-                if let Ok(content) = std::fs::read_to_string(path) {
-                    return Ok(content);
+        for candidatePath in &candidatePaths {
+            if candidatePath.exists() {
+                if let Ok(jsonContent) = std::fs::read_to_string(candidatePath) {
+                    return Ok(jsonContent);
                 }
             }
         }
-        match file_stem {
+        match fileStem {
             "tbglobalconfig" => Ok(BUILTIN_GLOBAL_JSON.to_string()),
             "tbshopconfig" => Ok(BUILTIN_SHOP_JSON.to_string()),
             "tbrankconfig" => Ok(BUILTIN_RANK_JSON.to_string()),
-            other => Err(anyhow!("未找到 Luban JSON 配置表: {other}")),
+            unknownTable => Err(anyhow!("未找到 Luban JSON 配置表: {unknownTable}")),
         }
     }
 
     /// 原子加载并热更新全部策划配置（任何表解析或模块校验失败均保留旧快照不变）
     pub async fn reload_all(&self) -> Result<()> {
-        let _guard = self.reload_lock.lock().await;
-        let tables = cfg::Tables::new(|name| {
-            let text = Self::resolve_json_str(name)
-                .map_err(|e| cfg::LubanError::Loader(e.to_string()))?;
-            serde_json::from_str::<serde_json::Value>(&text)
-                .map_err(|e| cfg::LubanError::Loader(format!("解析 {name}.json 失败: {e}")))
+        let _reloadGuard = self.reload_lock.lock().await;
+        let loadedTables = cfg::Tables::new(|tableName| {
+            let jsonText = Self::resolve_json_str(tableName)
+                .map_err(|loadError| cfg::LubanError::Loader(loadError.to_string()))?;
+            serde_json::from_str::<serde_json::Value>(&jsonText).map_err(|parseError| {
+                cfg::LubanError::Loader(format!("解析 {tableName}.json 失败: {parseError}"))
+            })
         })
-        .map_err(|e| anyhow!("构建 Luban Tables 失败: {e}"))?;
+        .map_err(|buildError| anyhow!("构建 Luban Tables 失败: {buildError}"))?;
 
-        let modules = self.modules.read().unwrap().clone();
+        let registeredModules = self.modules.read().unwrap().clone();
         // 第一阶段：全部校验，任一失败即中止回滚
-        for module in &modules {
-            module
-                .validate(&tables)
-                .map_err(|e| anyhow!("配置模块 {} 校验失败: {e}", module.name()))?;
+        for configModule in &registeredModules {
+            configModule.validate(&loadedTables).map_err(|validateError| {
+                anyhow!("配置模块 {} 校验失败: {validateError}", configModule.name())
+            })?;
         }
 
         // 第二阶段：原子切换各模块无锁快照
-        let tables = Arc::new(tables);
-        for module in &modules {
-            module.apply(&tables);
+        let sharedTables = Arc::new(loadedTables);
+        for configModule in &registeredModules {
+            configModule.apply(&sharedTables);
         }
-        self.current.store(Arc::new(Some(tables)));
-        info!("Luban 配置加载/热重载完成，生效模块数={}", modules.len());
+        self.current.store(Arc::new(Some(sharedTables)));
+        info!(
+            "Luban 配置加载/热重载完成，生效模块数={}",
+            registeredModules.len()
+        );
         Ok(())
     }
 }

@@ -17,9 +17,13 @@ pub struct GomokuMoveHandler {
 
 #[async_trait]
 impl PlayerRequestHandler<GomokuMoveReq> for GomokuMoveHandler {
-    async fn handle_request(&self, playerActor: &mut PlayerActor, gomokuMoveReq: GomokuMoveReq) {
+    async fn handle_request(
+        &self,
+        playerActor: &mut PlayerActor,
+        gomokuMoveRequest: GomokuMoveReq,
+    ) {
         self.gomoku_service
-            .handle_move(playerActor, gomokuMoveReq)
+            .handle_move(playerActor, gomokuMoveRequest)
             .await;
     }
 }

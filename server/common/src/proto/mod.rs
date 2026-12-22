@@ -23,20 +23,20 @@ pub trait ClientMessage: Message + Sized {
 }
 
 macro_rules! impl_client_request {
-    ($($req:ty => $id:ident),* $(,)?) => {
+    ($($requestType:ty => $messageId:ident),* $(,)?) => {
         $(
-            impl ClientRequest for $req {
-                const MSG_ID: proto::MsgId = proto::MsgId::$id;
+            impl ClientRequest for $requestType {
+                const MSG_ID: proto::MsgId = proto::MsgId::$messageId;
             }
         )*
     };
 }
 
 macro_rules! impl_client_message {
-    ($($msg:ty => $id:ident),* $(,)?) => {
+    ($($messageType:ty => $messageId:ident),* $(,)?) => {
         $(
-            impl ClientMessage for $msg {
-                const MSG_ID: proto::MsgId = proto::MsgId::$id;
+            impl ClientMessage for $messageType {
+                const MSG_ID: proto::MsgId = proto::MsgId::$messageId;
             }
         )*
     };
@@ -102,28 +102,28 @@ pub struct ClientMsgProtocol;
 
 impl ClientMsgProtocol {
     /// 编码强类型客户端下行消息（自动推导 MsgId）
-    pub fn encode_message<M: ClientMessage>(msg: &M) -> Vec<u8> {
-        Self::encode_packet(M::MSG_ID, msg)
+    pub fn encode_message<M: ClientMessage>(message: &M) -> Vec<u8> {
+        Self::encode_packet(M::MSG_ID, message)
     }
 
-    pub fn encode_packet<M: Message>(msg_id: proto::MsgId, msg: &M) -> Vec<u8> {
-        let client_msg = proto::ClientMsg {
-            msg_id: msg_id as i32,
-            body: msg.encode_to_vec(),
+    pub fn encode_packet<M: Message>(messageId: proto::MsgId, message: &M) -> Vec<u8> {
+        let clientMessage = proto::ClientMsg {
+            msg_id: messageId as i32,
+            body: message.encode_to_vec(),
         };
-        client_msg.encode_to_vec()
+        clientMessage.encode_to_vec()
     }
 
-    pub fn encode_raw(msg_id: proto::MsgId, body: Vec<u8>) -> Vec<u8> {
-        let client_msg = proto::ClientMsg {
-            msg_id: msg_id as i32,
-            body,
+    pub fn encode_raw(messageId: proto::MsgId, bodyBytes: Vec<u8>) -> Vec<u8> {
+        let clientMessage = proto::ClientMsg {
+            msg_id: messageId as i32,
+            body: bodyBytes,
         };
-        client_msg.encode_to_vec()
+        clientMessage.encode_to_vec()
     }
 
-    pub fn decode_packet(bytes: &[u8]) -> Result<proto::ClientMsg, prost::DecodeError> {
-        proto::ClientMsg::decode(bytes)
+    pub fn decode_packet(packetBytes: &[u8]) -> Result<proto::ClientMsg, prost::DecodeError> {
+        proto::ClientMsg::decode(packetBytes)
     }
 
     /// 列出全部客户端奇数请求 MsgId，供 Game 启动期防漏校验

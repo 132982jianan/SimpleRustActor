@@ -1,37 +1,105 @@
 use crate::client_message::PlayerRequestRegistry;
-use crate::modules::session::actor::SessionActor;
 use crate::modules::account::AccountService;
+use crate::modules::session::actor::SessionActor;
 use common::di::{Inject, Injectable};
 use common::proto::proto::{
-    AccountLogoutPush, GameTimeSyncPush, HeartBeatReq, HeartBeatResp, LogoutReason, MsgId,
+    AccountFailPush, AccountLoginReq, AccountLogoutPush, ErrorCode, GameTimeSyncPush, HeartBeatReq,
+    HeartBeatResp, LoginType, LogoutReason, MsgId,
 };
 use common::proto::rpc::{
-    ActorAnswer, SessionClientMsgAsk, SessionConnectedAsk, SessionDisconnectedAsk,
-    SessionKickAnswer, SessionKickAsk, SessionPushAnswer, SessionPushAsk, SessionShutdownAsk,
-    SessionSyncGameTimeAsk,
+    AccountClientMsgAsk, AccountLoginAsk, AccountLogoutAsk, ActorAnswer, SessionClientMsgAsk,
+    SessionConnectedAsk, SessionDisconnectedAsk, SessionKickAnswer, SessionKickAsk,
+    SessionPushAnswer, SessionPushAsk, SessionShutdownAsk, SessionSyncGameTimeAsk,
 };
 use common::time::GameClock;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 /*
- 功能：会话核心管理器（负责心跳响应、客户端上行路由、下行推送、顶号踢出与断线停服收敛）。
+ 功能：会话核心管理器（对齐 SimpleKtActor SessionRouteManager，负责心跳、账号登录校验与会话路由）。
  */
 #[derive(Default, Injectable)]
 pub struct SessionManager {
-    // 玩家请求注册表：分发 Session 阶段的客户端协议（如心跳与账号登录）
+    // 玩家请求注册表：分发 Session 阶段的客户端协议（心跳与账号登录）
     #[inject]
     request_registry: Inject<PlayerRequestRegistry>,
-    // 账号领域服务：将已登录会话的客户端消息、心跳及断线/停服登出转发给 AccountActor
+    // 账号领域服务：用于调用本机 AccountActor 登录占位、转发业务消息、心跳与登出清理
     #[inject]
     account_service: Inject<AccountService>,
 }
 
 impl SessionManager {
-    /// 处理客户端心跳保活请求，并转发至已登录账号/角色
+    /// 校验账号登录并建立当前 Game 会话的账号绑定（对齐 KT SessionRouteManager.handleAccountLogin）
+    pub async fn handle_account_login(
+        &self,
+        sessionActor: &mut SessionActor,
+        accountLoginRequest: AccountLoginReq,
+    ) {
+        let Some(sessionState) = sessionActor.state() else {
+            return;
+        };
+        let sessionId = sessionState.session_id;
+        let alreadyLoggedIn = sessionState.account_id.is_some();
+
+        let trimmedLoginName = accountLoginRequest.login_name.trim().to_string();
+        if trimmedLoginName.is_empty() || trimmedLoginName.chars().count() > 32 {
+            self.send_account_fail(
+                sessionActor,
+                ErrorCode::LoginInvalidAccount,
+                "账号名长度需在 1~32 个字符之间",
+            );
+            return;
+        }
+
+        let resolvedLoginType =
+            match LoginType::try_from(accountLoginRequest.login_type).unwrap_or(LoginType::LoginUnknown)
+            {
+                LoginType::LoginUnknown => LoginType::LoginDebug,
+                validLoginType => validLoginType,
+            };
+        let accountId = format!("{}_{}", resolvedLoginType.as_str_name(), trimmedLoginName);
+
+        if alreadyLoggedIn {
+            self.send_account_fail(sessionActor, ErrorCode::LoginAlreadyLogin, "当前连接已登录");
+            return;
+        }
+
+        let accountLoginAnswer = self
+            .account_service
+            .call_account_actor_login(AccountLoginAsk {
+                account_id: accountId.clone(),
+                login_name: trimmedLoginName,
+                session_id: sessionId,
+            })
+            .await;
+
+        if !accountLoginAnswer.ok {
+            let errorCode = match ErrorCode::try_from(accountLoginAnswer.error_code) {
+                Ok(ErrorCode::ErrOk) | Err(_) => ErrorCode::ErrUnknown,
+                Ok(specificErrorCode) => specificErrorCode,
+            };
+            let errorMessage = if accountLoginAnswer.message.trim().is_empty() {
+                "账号登录失败".to_string()
+            } else {
+                accountLoginAnswer.message
+            };
+            self.send_account_fail(sessionActor, errorCode, errorMessage);
+            return;
+        }
+
+        if let Some(sessionState) = sessionActor.state_mut() {
+            sessionState.account_id = Some(accountId.clone());
+        }
+        info!(
+            "Game 账号登录成功: sessionId={}, accountId={}",
+            sessionId, accountId
+        );
+    }
+
+    /// 处理客户端心跳保活请求，并转发至已登录 AccountActor
     pub async fn handle_heart_beat(
         &self,
         sessionActor: &mut SessionActor,
-        _heartBeatReq: HeartBeatReq,
+        _heartBeatRequest: HeartBeatReq,
     ) {
         let Some(sessionState) = sessionActor.state() else {
             return;
@@ -41,70 +109,87 @@ impl SessionManager {
         });
         if let Some(accountId) = sessionState.account_id.clone() {
             self.account_service
-                .post_heartbeat(accountId, sessionState.session_id);
+                .post_account_actor_heartbeat(accountId, sessionState.session_id);
         }
     }
 
-    /// 处理 WS RSA/AES 握手完成后的 SessionActor 初始化
+    /// 处理 WebSocket RSA/AES 握手完成后的 SessionActor 初始化
     pub async fn handle_connected(
         &self,
         sessionActor: &mut SessionActor,
         _sessionConnectedAsk: SessionConnectedAsk,
     ) -> Result<ActorAnswer, String> {
         if let Some(sessionState) = sessionActor.state() {
-            debug!("SessionActor 创建完成: sessionId={}", sessionState.session_id);
+            debug!("SessionActor 上线: sessionId={}", sessionState.session_id);
         }
         Ok(ActorAnswer { ok: true })
     }
 
-    /// 处理客户端解密后的上行消息（Session 阶段直接路由，其余转发 AccountActor）
+    /// 处理客户端解密后的上行消息（Session 阶段直接路由，其余转发本机 AccountActor）
     pub async fn handle_client_msg(
         &self,
         sessionActor: &mut SessionActor,
-        sessionClientMsgAsk: SessionClientMsgAsk,
+        sessionClientMessageAsk: SessionClientMsgAsk,
     ) -> Result<ActorAnswer, String> {
         if let Some(sessionHandler) = self
             .request_registry
-            .get_session(sessionClientMsgAsk.msg_id)
+            .get_session(sessionClientMessageAsk.msg_id)
         {
-            sessionHandler
-                .dispatch(sessionActor, &sessionClientMsgAsk.body)
-                .await;
+            if !sessionHandler
+                .dispatch(sessionActor, &sessionClientMessageAsk.body)
+                .await
+            {
+                self.send_account_fail(
+                    sessionActor,
+                    ErrorCode::LoginInvalidAccount,
+                    "登录请求格式非法",
+                );
+            }
             return Ok(ActorAnswer { ok: true });
         }
 
         let Some(sessionState) = sessionActor.state() else {
             return Ok(ActorAnswer { ok: false });
         };
-        if let Some(accountId) = sessionState.account_id.clone() {
-            self.account_service.post_client_msg(
-                accountId,
-                sessionState.session_id,
-                sessionClientMsgAsk.msg_id,
-                sessionClientMsgAsk.body,
+        let sessionId = sessionState.session_id;
+        let Some(accountId) = sessionState.account_id.clone() else {
+            warn!(
+                "未登录会话发送业务消息被忽略: sessionId={}, msgId={}",
+                sessionId, sessionClientMessageAsk.msg_id
             );
+            self.send_account_fail(sessionActor, ErrorCode::ErrNotLoggedIn, "请先完成账号登录");
             return Ok(ActorAnswer { ok: true });
-        }
-        warn!(
-            "未登录会话发送需要登录的消息: session={}, msgId={}",
-            sessionState.session_id, sessionClientMsgAsk.msg_id
-        );
-        Ok(ActorAnswer { ok: false })
+        };
+
+        self.account_service
+            .post_account_actor_client_msg(AccountClientMsgAsk {
+                account_id: accountId,
+                session_id: sessionId,
+                msg_id: sessionClientMessageAsk.msg_id,
+                body: sessionClientMessageAsk.body,
+            });
+        Ok(ActorAnswer { ok: true })
     }
 
-    /// 处理向客户端写入下行 Protobuf 消息
+    /// 处理来自 AccountActor 或 PlayerActor 的下行推送，同步会话账号/角色标识并写出 WebSocket 消息
     pub async fn handle_push(
         &self,
         sessionActor: &mut SessionActor,
         sessionPushAsk: SessionPushAsk,
     ) -> Result<SessionPushAnswer, String> {
-        let Some(sessionState) = sessionActor.state() else {
+        let Some(sessionState) = sessionActor.state_mut() else {
             return Ok(SessionPushAnswer { ok: false });
         };
-        let Ok(msgId) = MsgId::try_from(sessionPushAsk.msg_id) else {
+        if !sessionPushAsk.account_id.trim().is_empty() {
+            sessionState.account_id = Some(sessionPushAsk.account_id);
+        }
+        if sessionPushAsk.player_id > 0 {
+            sessionState.player_id = Some(sessionPushAsk.player_id);
+        }
+        let Ok(messageId) = MsgId::try_from(sessionPushAsk.msg_id) else {
             return Ok(SessionPushAnswer { ok: false });
         };
-        sessionState.write_client_bytes(msgId, sessionPushAsk.body);
+        sessionState.write_client_bytes(messageId, sessionPushAsk.body);
         Ok(SessionPushAnswer { ok: true })
     }
 
@@ -122,32 +207,33 @@ impl SessionManager {
         Ok(ActorAnswer { ok: true })
     }
 
-    /// 处理顶号互踢，下发登出推送并关闭旧连接
+    /// 执行踢出会话逻辑，下发登出原因并关闭底层 WebSocket 与 SessionActor
     pub async fn handle_kick(
         &self,
         sessionActor: &mut SessionActor,
         sessionKickAsk: SessionKickAsk,
     ) -> Result<SessionKickAnswer, String> {
-        if let Some(sessionState) = sessionActor.state_mut() {
-            sessionState.account_id = None;
-            sessionState.write_client_message(&AccountLogoutPush {
-                reason: sessionKickAsk.reason,
-                message: sessionKickAsk.message.clone(),
-            });
-            sessionState.close_transport(sessionKickAsk.message);
-        }
-        sessionActor.close();
+        let logoutReason =
+            LogoutReason::try_from(sessionKickAsk.reason).unwrap_or(LogoutReason::LogoutOtherLogin);
+        self.kick_connected_client(sessionActor, logoutReason, sessionKickAsk.message);
         Ok(SessionKickAnswer { ok: true })
     }
 
-    /// 处理底层 WS 断开或超时，通知 AccountActor 执行登出存盘
+    /// 处理底层 WebSocket 断开或超时：非被踢且已登录时通知 AccountActor 释放账号占位并关闭 SessionActor
     pub async fn handle_disconnected(
         &self,
         sessionActor: &mut SessionActor,
         sessionDisconnectedAsk: SessionDisconnectedAsk,
     ) -> Result<ActorAnswer, String> {
-        if let Some(sessionState) = sessionActor.state_mut() {
-            if let Some(accountId) = sessionState.account_id.take() {
+        let sessionInfo = sessionActor.state().map(|sessionState| {
+            (
+                sessionState.session_id,
+                sessionState.kicked,
+                sessionState.account_id.clone(),
+            )
+        });
+        if let Some((sessionId, isKicked, Some(accountId))) = sessionInfo {
+            if !isKicked {
                 let logoutReason = if sessionDisconnectedAsk.reason.contains("timeout") {
                     LogoutReason::LogoutTimeout
                 } else {
@@ -155,38 +241,71 @@ impl SessionManager {
                 };
                 let _ = self
                     .account_service
-                    .call_logout(accountId, sessionState.session_id, logoutReason)
+                    .call_account_actor_logout(AccountLogoutAsk {
+                        account_id: accountId.clone(),
+                        session_id: sessionId,
+                        reason: logoutReason as i32,
+                    })
                     .await;
             }
+            debug!(
+                "SessionActor 下线: sessionId={}, accountId={}, kicked={}",
+                sessionId, accountId, isKicked
+            );
         }
         sessionActor.close();
         Ok(ActorAnswer { ok: true })
     }
 
-    /// 处理优雅停服，广播下线通知、强制存盘并关闭连接
+    /// 处理优雅停服，向客户端推送停服原因并关闭连接与 SessionActor
     pub async fn handle_shutdown(
         &self,
         sessionActor: &mut SessionActor,
         sessionShutdownAsk: SessionShutdownAsk,
     ) -> Result<ActorAnswer, String> {
+        let shutdownMessage = if sessionShutdownAsk.reason.trim().is_empty() {
+            "服务器正在关闭维护".to_string()
+        } else {
+            sessionShutdownAsk.reason
+        };
+        self.kick_connected_client(
+            sessionActor,
+            LogoutReason::LogoutServerShutdown,
+            shutdownMessage,
+        );
+        Ok(ActorAnswer { ok: true })
+    }
+
+    /// 向被踢出或停服的客户端推送登出原因、关闭传输并结束 SessionActor
+    fn kick_connected_client(
+        &self,
+        sessionActor: &mut SessionActor,
+        logoutReason: LogoutReason,
+        message: String,
+    ) {
         if let Some(sessionState) = sessionActor.state_mut() {
+            sessionState.kicked = true;
             sessionState.write_client_message(&AccountLogoutPush {
-                reason: LogoutReason::LogoutServerShutdown as i32,
-                message: "服务器正在维护停服，您的档案已安全保存".to_string(),
+                reason: logoutReason as i32,
+                message: message.clone(),
             });
-            if let Some(accountId) = sessionState.account_id.take() {
-                let _ = self
-                    .account_service
-                    .call_logout(
-                        accountId,
-                        sessionState.session_id,
-                        LogoutReason::LogoutServerShutdown,
-                    )
-                    .await;
-            }
-            sessionState.close_transport(sessionShutdownAsk.reason);
+            sessionState.close_transport(message);
         }
         sessionActor.close();
-        Ok(ActorAnswer { ok: true })
+    }
+
+    /// 向当前会话发送账号登录失败推送
+    fn send_account_fail(
+        &self,
+        sessionActor: &SessionActor,
+        errorCode: ErrorCode,
+        message: impl Into<String>,
+    ) {
+        if let Some(sessionState) = sessionActor.state() {
+            sessionState.write_client_message(&AccountFailPush {
+                code: errorCode as i32,
+                message: message.into(),
+            });
+        }
     }
 }

@@ -20,20 +20,26 @@ impl Mongo {
     }
 
     pub async fn init() -> Result<Arc<Self>> {
-        let cfg = ConfigLoader::load_mongo_config().await?;
-        let client = Client::with_uri_str(&cfg.uri)
+        let mongoConfig = ConfigLoader::load_mongo_config().await?;
+        let mongoClient = Client::with_uri_str(&mongoConfig.uri)
             .await
-            .with_context(|| format!("连接 MongoDB 失败: {}", cfg.uri))?;
-        let database = client.database(&cfg.database);
-        database
+            .with_context(|| format!("连接 MongoDB 失败: {}", mongoConfig.uri))?;
+        let mongoDatabase = mongoClient.database(&mongoConfig.database);
+        mongoDatabase
             .run_command(doc! { "ping": 1 })
             .await
             .context("MongoDB ping 校验失败")?;
 
-        let inst = Arc::new(Self { client, database });
-        let _ = GLOBAL_MONGO.set(inst.clone());
-        info!("MongoDB 初始化完成: uri={}, db={}", cfg.uri, cfg.database);
-        Ok(inst)
+        let mongoInstance = Arc::new(Self {
+            client: mongoClient,
+            database: mongoDatabase,
+        });
+        let _ = GLOBAL_MONGO.set(mongoInstance.clone());
+        info!(
+            "MongoDB 初始化完成: uri={}, db={}",
+            mongoConfig.uri, mongoConfig.database
+        );
+        Ok(mongoInstance)
     }
 
     pub fn client(&self) -> &Client {

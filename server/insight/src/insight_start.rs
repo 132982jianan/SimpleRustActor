@@ -41,33 +41,33 @@ impl InsightStart {
             .provide(Arc::new(ResetTimeController::default()));
     }
 
-    pub async fn run(node_id: NodeId, shutdown: impl Future<Output = ()>) -> Result<()> {
+    pub async fn run(nodeId: NodeId, shutdownSignal: impl Future<Output = ()>) -> Result<()> {
         let container = Container::global();
         CommonStart::register_common_beans(container);
         Self::register_beans(container);
 
-        CommonStart::start_base(NodeKind::Insight, node_id).await?;
+        CommonStart::start_base(NodeKind::Insight, nodeId).await?;
 
-        let info = NodeContext::self_node_info();
-        let mut rpc_server = RpcServer::start(info.private_rpc_port, Routes::default()).await?;
+        let nodeInfo = NodeContext::self_node_info();
+        let mut rpcServer = RpcServer::start(nodeInfo.private_rpc_port, Routes::default()).await?;
 
-        let router = HttpRouteRegistry::new()
+        let httpRouter = HttpRouteRegistry::new()
             .route("GET", "/api/nodes", get(handle_cluster_nodes))
             .route("POST", "/api/config/reload", post(handle_reload_config))
             .route("GET", "/api/game-time", get(handle_get_time))
             .route("POST", "/api/game-time/update", post(handle_update_time))
             .route("POST", "/api/game-time/reset", post(handle_reset_time))
             .into_router();
-        let mut http_server = AxumHttpServer::start(info.public_http_port, router).await?;
+        let mut httpServer = AxumHttpServer::start(nodeInfo.public_http_port, httpRouter).await?;
 
-        rpc_server.mark_ready().await;
+        rpcServer.mark_ready().await;
         NacosClient::global().register_current_node().await?;
 
-        shutdown.await;
+        shutdownSignal.await;
 
         NacosClient::global().deregister_current_node().await;
-        http_server.stop().await;
-        rpc_server.stop().await;
+        httpServer.stop().await;
+        rpcServer.stop().await;
         CommonStart::shutdown_base().await;
         Ok(())
     }

@@ -31,25 +31,25 @@ impl CenterStart {
             .provide(Arc::new(CenterRpcImpl::default()));
     }
 
-    pub async fn run(node_id: NodeId, shutdown: impl Future<Output = ()>) -> Result<()> {
+    pub async fn run(nodeId: NodeId, shutdownSignal: impl Future<Output = ()>) -> Result<()> {
         let container = Container::global();
         CommonStart::register_common_beans(container);
         Self::register_beans(container);
 
-        CommonStart::start_base(NodeKind::Center, node_id).await?;
+        CommonStart::start_base(NodeKind::Center, nodeId).await?;
 
-        let info = NodeContext::self_node_info();
-        let rpc_impl = (*container.must_get::<CenterRpcImpl>()).clone();
-        let routes = Routes::new(CenterRpcServiceServer::new(rpc_impl));
-        let mut rpc_server = RpcServer::start(info.private_rpc_port, routes).await?;
+        let nodeInfo = NodeContext::self_node_info();
+        let centerRpcImpl = (*container.must_get::<CenterRpcImpl>()).clone();
+        let grpcRoutes = Routes::new(CenterRpcServiceServer::new(centerRpcImpl));
+        let mut rpcServer = RpcServer::start(nodeInfo.private_rpc_port, grpcRoutes).await?;
 
-        rpc_server.mark_ready().await;
+        rpcServer.mark_ready().await;
         NacosClient::global().register_current_node().await?;
 
-        shutdown.await;
+        shutdownSignal.await;
 
         NacosClient::global().deregister_current_node().await;
-        rpc_server.stop().await;
+        rpcServer.stop().await;
         CommonStart::shutdown_base().await;
         Ok(())
     }

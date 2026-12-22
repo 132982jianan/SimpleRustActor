@@ -25,10 +25,10 @@ impl<D: DbDocument> Clone for DbCollection<D> {
 
 impl<D: DbDocument> DbCollection<D> {
     pub fn new(database: &Database) -> Self {
-        let name = D::collection_name();
+        let collectionName = D::collection_name();
         Self {
-            collection: database.collection::<D>(name),
-            raw_doc_collection: database.collection::<Document>(name),
+            collection: database.collection::<D>(collectionName),
+            raw_doc_collection: database.collection::<Document>(collectionName),
             _marker: PhantomData,
         }
     }
@@ -37,118 +37,160 @@ impl<D: DbDocument> DbCollection<D> {
         &self.collection
     }
 
-    pub async fn find_by_id(&self, id: D::Id) -> Result<Option<D>> {
-        let filter = doc! { "_id": id.into() };
-        Ok(self.collection.find_one(filter).await?)
+    pub async fn find_by_id(&self, documentId: D::Id) -> Result<Option<D>> {
+        let filterDocument = doc! { "_id": documentId.into() };
+        Ok(self.collection.find_one(filterDocument).await?)
     }
 
     /// 原子插入：主键冲突（11000）收敛返回 Ok(false)
-    pub async fn insert(&self, data: &D) -> Result<bool> {
-        match self.collection.insert_one(data).await {
+    pub async fn insert(&self, documentData: &D) -> Result<bool> {
+        match self.collection.insert_one(documentData).await {
             Ok(_) => Ok(true),
-            Err(err) => {
-                if let ErrorKind::Write(WriteFailure::WriteError(ref we)) = *err.kind {
-                    if we.code == 11000 {
+            Err(mongoError) => {
+                if let ErrorKind::Write(WriteFailure::WriteError(ref writeError)) = *mongoError.kind
+                {
+                    if writeError.code == 11000 {
                         return Ok(false);
                     }
                 }
-                Err(err.into())
+                Err(mongoError.into())
             }
         }
     }
 
     /// 全文档覆盖写入（upsert）
-    pub async fn replace(&self, data: &D) -> Result<()> {
-        let filter = doc! { "_id": data.id().into() };
-        self.collection.replace_one(filter, data).upsert(true).await?;
+    pub async fn replace(&self, documentData: &D) -> Result<()> {
+        let filterDocument = doc! { "_id": documentData.id().into() };
+        self.collection
+            .replace_one(filterDocument, documentData)
+            .upsert(true)
+            .await?;
         Ok(())
     }
 
+    /// 带条件乐观锁的全文档覆盖写入（upsert = false，对齐 KT DbCollection.replaceOne）
+    pub async fn replace_one_conditional(
+        &self,
+        filterDocument: Document,
+        documentData: &D,
+    ) -> Result<bool> {
+        let replaceResult = self
+            .collection
+            .replace_one(filterDocument, documentData)
+            .upsert(false)
+            .await?;
+        Ok(replaceResult.matched_count > 0)
+    }
+
     /// 仅当目标字段尚未赋值（null 或不存在）时原子写入一次
-    pub async fn set_once(&self, id: D::Id, field: &str, value: Bson) -> Result<bool> {
-        let filter = doc! {
-            "_id": id.into(),
+    pub async fn set_once(
+        &self,
+        documentId: D::Id,
+        fieldName: &str,
+        fieldValue: Bson,
+    ) -> Result<bool> {
+        let filterDocument = doc! {
+            "_id": documentId.into(),
             "$or": [
-                { field: Bson::Null },
-                { field: { "$exists": false } }
+                { fieldName: Bson::Null },
+                { fieldName: { "$exists": false } }
             ]
         };
-        let update = doc! { "$set": { field: value } };
-        let res = self.collection.update_one(filter, update).await?;
-        Ok(res.modified_count > 0)
+        let updateDocument = doc! { "$set": { fieldName: fieldValue } };
+        let updateResult = self
+            .collection
+            .update_one(filterDocument, updateDocument)
+            .await?;
+        Ok(updateResult.modified_count > 0)
     }
 
     /// 原子自增指定数值字段并返回自增后的最新值（支持嵌套路径如 `seq.Player`）
-    pub async fn inc(&self, id: D::Id, field_path: &str, delta: i64) -> Result<i64> {
-        let filter = doc! { "_id": id.into() };
-        let update = doc! { "$inc": { field_path: delta } };
-        let updated = self
+    pub async fn inc(&self, documentId: D::Id, fieldPath: &str, deltaValue: i64) -> Result<i64> {
+        let filterDocument = doc! { "_id": documentId.into() };
+        let updateDocument = doc! { "$inc": { fieldPath: deltaValue } };
+        let updatedDocumentOption = self
             .raw_doc_collection
-            .find_one_and_update(filter, update)
+            .find_one_and_update(filterDocument, updateDocument)
             .return_document(ReturnDocument::After)
             .upsert(true)
             .await?;
 
-        let doc = updated.ok_or_else(|| anyhow::anyhow!("inc 未返回更新后文档"))?;
-        let mut cur: &Document = &doc;
-        let parts: Vec<&str> = field_path.split('.').collect();
-        for part in &parts[..parts.len() - 1] {
-            cur = cur
-                .get_document(*part)
-                .map_err(|e| anyhow::anyhow!("读取嵌套字段 {field_path} 失败: {e}"))?;
+        let updatedDocument =
+            updatedDocumentOption.ok_or_else(|| anyhow::anyhow!("inc 未返回更新后文档"))?;
+        let mut currentDocument: &Document = &updatedDocument;
+        let pathSegments: Vec<&str> = fieldPath.split('.').collect();
+        for segment in &pathSegments[..pathSegments.len() - 1] {
+            currentDocument = currentDocument
+                .get_document(*segment)
+                .map_err(|error| anyhow::anyhow!("读取嵌套字段 {fieldPath} 失败: {error}"))?;
         }
-        let leaf = parts[parts.len() - 1];
-        let val = cur
-            .get_i64(leaf)
-            .or_else(|_| cur.get_i32(leaf).map(|v| v as i64))
-            .map_err(|e| anyhow::anyhow!("读取自增字段 {field_path} 失败: {e}"))?;
-        Ok(val)
+        let leafFieldName = pathSegments[pathSegments.len() - 1];
+        let incrementedValue = currentDocument
+            .get_i64(leafFieldName)
+            .or_else(|_| {
+                currentDocument
+                    .get_i32(leafFieldName)
+                    .map(|value| value as i64)
+            })
+            .map_err(|error| anyhow::anyhow!("读取自增字段 {fieldPath} 失败: {error}"))?;
+        Ok(incrementedValue)
     }
 
-    /// 跨服原子占位原语：仅当 `null_field` 为 null 或不存在时原子写入 `$set`
+    /// 跨服原子占位原语（对齐 KT DbCollection.findOneNullAndUpdate）：
+    /// 条件：`_id == documentId AND (fieldName == compareValue OR fieldName == null OR fieldName 不存在)`
+    /// 动作：原子 `$set: setDocument`，返回更新后的最新文档。
     pub async fn find_one_null_and_update(
         &self,
-        id: D::Id,
-        null_field: &str,
-        set_doc: Document,
+        documentId: D::Id,
+        fieldName: &str,
+        compareValue: Bson,
+        setDocument: Document,
     ) -> Result<Option<D>> {
-        let filter = doc! {
-            "_id": id.into(),
+        let filterDocument = doc! {
+            "_id": documentId.into(),
             "$or": [
-                { null_field: Bson::Null },
-                { null_field: { "$exists": false } }
+                { fieldName: compareValue },
+                { fieldName: Bson::Null },
+                { fieldName: { "$exists": false } }
             ]
         };
-        let update = doc! { "$set": set_doc };
-        let res = self
+        let updateDocument = doc! { "$set": setDocument };
+        let updatedDocument = self
             .collection
-            .find_one_and_update(filter, update)
+            .find_one_and_update(filterDocument, updateDocument)
             .return_document(ReturnDocument::After)
             .await?;
-        Ok(res)
+        Ok(updatedDocument)
     }
 
     /// 通用条件原子更新并返回更新后文档（如过期占位清理）
     pub async fn find_one_and_update(
         &self,
-        filter: Document,
-        update: Document,
+        filterDocument: Document,
+        updateDocument: Document,
     ) -> Result<Option<D>> {
-        let res = self
+        let updatedDocument = self
             .collection
-            .find_one_and_update(filter, update)
+            .find_one_and_update(filterDocument, updateDocument)
             .return_document(ReturnDocument::After)
             .await?;
-        Ok(res)
+        Ok(updatedDocument)
     }
 
-    pub async fn update_one(&self, filter: Document, update: Document) -> Result<u64> {
-        let res = self.collection.update_one(filter, update).await?;
-        Ok(res.modified_count)
+    pub async fn update_one(
+        &self,
+        filterDocument: Document,
+        updateDocument: Document,
+    ) -> Result<u64> {
+        let updateResult = self
+            .collection
+            .update_one(filterDocument, updateDocument)
+            .await?;
+        Ok(updateResult.modified_count)
     }
 
-    pub async fn delete_many(&self, filter: Document) -> Result<u64> {
-        let res = self.collection.delete_many(filter).await?;
-        Ok(res.deleted_count)
+    pub async fn delete_many(&self, filterDocument: Document) -> Result<u64> {
+        let deleteResult = self.collection.delete_many(filterDocument).await?;
+        Ok(deleteResult.deleted_count)
     }
 }

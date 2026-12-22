@@ -23,7 +23,7 @@ impl AccountProtoManager {
     }
 
     /// 构建账号登录成功响应协议
-    pub fn build_account_login_resp(
+    pub fn build_account_login_response(
         &self,
         accountId: String,
         defaultSector: SectorInfo,
@@ -35,14 +35,14 @@ impl AccountProtoManager {
     }
 
     /// 构建区服列表响应协议
-    pub fn build_sector_list_resp(&self, sectorInfos: Vec<SectorInfo>) -> SectorListResp {
+    pub fn build_sector_list_response(&self, sectorInfos: Vec<SectorInfo>) -> SectorListResp {
         SectorListResp {
             sectors: sectorInfos,
         }
     }
 
     /// 构建角色选服登录失败响应协议
-    pub fn build_player_login_error_resp(
+    pub fn build_player_login_error_response(
         &self,
         errorCode: ErrorCode,
         sectorId: i32,

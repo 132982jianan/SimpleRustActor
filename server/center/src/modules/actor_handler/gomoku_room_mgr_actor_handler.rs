@@ -16,18 +16,24 @@ impl ActorHandler for GomokuRoomMgrActorHandler {
         "GomokuRoomMgrActorHandler"
     }
 
-    fn register_handlers(&self, manager: &ActorManager) {
-        let binder = manager.serve::<GomokuRoomMgrActorId, GomokuRoomMgrActorState>();
+    fn register_handlers(&self, actorManager: &ActorManager) {
+        let actorBinder = actorManager.serve::<GomokuRoomMgrActorId, GomokuRoomMgrActorState>();
 
         /*******************非玩家请求*******************/
 
         //功能：（Center.GomokuMatchActor -> Center.GomokuRoomMgrActor）登记新建五子棋房间与双方玩家的内存路由索引。
-        binder.proto_request_spawn(actor_static_spawn_fn!(GomokuRoomMgrManager::handle_register));
+        actorBinder.proto_request_spawn(actor_static_spawn_fn!(
+            GomokuRoomMgrManager::handle_register
+        ));
 
         //功能：（Game.PlayerActor / Center.CenterRpcImpl -> Center.GomokuRoomMgrActor）查询玩家当前是否处于未结束五子棋房间及所在 Room 节点。
-        binder.proto_request_spawn(actor_static_spawn_fn!(GomokuRoomMgrManager::handle_query_player));
+        actorBinder.proto_request_spawn(actor_static_spawn_fn!(
+            GomokuRoomMgrManager::handle_query_player
+        ));
 
         //功能：（Room.GomokuRoomActor -> Center.GomokuRoomMgrActor）终局后清理房间与双方玩家的内存路由索引。
-        binder.proto_request_spawn(actor_static_spawn_fn!(GomokuRoomMgrManager::handle_room_finished));
+        actorBinder.proto_request_spawn(actor_static_spawn_fn!(
+            GomokuRoomMgrManager::handle_room_finished
+        ));
     }
 }

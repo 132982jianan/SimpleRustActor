@@ -61,27 +61,32 @@ impl RankManager {
         }
     }
 
-    pub async fn handle_rank_list(&self, playerActor: &mut PlayerActor, rankListReq: RankListReq) {
+    pub async fn handle_rank_list(
+        &self,
+        playerActor: &mut PlayerActor,
+        rankListRequest: RankListReq,
+    ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
-        let rankType = match RankType::try_from(rankListReq.rank_type).unwrap_or(RankType::RankScore)
-        {
-            RankType::RankBeans => RankType::RankBeans,
-            _ => RankType::RankScore,
-        };
+        let rankType =
+            match RankType::try_from(rankListRequest.rank_type).unwrap_or(RankType::RankScore) {
+                RankType::RankBeans => RankType::RankBeans,
+                _ => RankType::RankScore,
+            };
         let Some(rankConfig) = self.rank_config.get_by_rank_type(rankType) else {
-            let errorResp = self
+            let errorResponse = self
                 .rank_proto_manager
                 .build_rank_list_error_resp(ErrorCode::ErrServerBusy, rankType);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         };
 
-        let entryLimit = if rankListReq.top_n <= 0 {
+        let entryLimit = if rankListRequest.top_n <= 0 {
             rankConfig.default_limit
         } else {
-            rankListReq.top_n.min(rankConfig.max_limit)
+            rankListRequest.top_n.min(rankConfig.max_limit)
         } as usize;
 
         let rankStandings = match self
@@ -92,10 +97,11 @@ impl RankManager {
             Ok(standings) => standings,
             Err(error) => {
                 warn!("读取排行榜失败: {:?}", error);
-                let errorResp = self
+                let errorResponse = self
                     .rank_proto_manager
                     .build_rank_list_error_resp(ErrorCode::ErrServerBusy, rankType);
-                self.player_service.post_to_client(playerState, &errorResp);
+                self.player_service
+                    .post_to_client(playerState, &errorResponse);
                 return;
             }
         };
@@ -123,10 +129,10 @@ impl RankManager {
             _ => playerState.player.score as i64,
         };
 
-        let rankListResp = self
+        let rankListResponse = self
             .rank_proto_manager
             .build_rank_list_resp(rankType, rankEntries, myRank, myScore);
         self.player_service
-            .post_to_client(playerState, &rankListResp);
+            .post_to_client(playerState, &rankListResponse);
     }
 }

@@ -17,9 +17,13 @@ pub struct ShopBuyHandler {
 
 #[async_trait]
 impl PlayerRequestHandler<ShopBuyReq> for ShopBuyHandler {
-    async fn handle_request(&self, playerActor: &mut PlayerActor, shopBuyReq: ShopBuyReq) {
+    async fn handle_request(
+        &self,
+        playerActor: &mut PlayerActor,
+        shopBuyRequest: ShopBuyReq,
+    ) {
         self.shop_service
-            .handle_shop_buy(playerActor, shopBuyReq)
+            .handle_shop_buy(playerActor, shopBuyRequest)
             .await;
     }
 }

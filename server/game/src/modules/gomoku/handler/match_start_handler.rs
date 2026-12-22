@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuMatchStartReq> for GomokuMatchStartHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuMatchStartReq: GomokuMatchStartReq,
+        gomokuMatchStartRequest: GomokuMatchStartReq,
     ) {
         self.gomoku_service
-            .handle_match_start(playerActor, gomokuMatchStartReq)
+            .handle_match_start(playerActor, gomokuMatchStartRequest)
             .await;
     }
 }

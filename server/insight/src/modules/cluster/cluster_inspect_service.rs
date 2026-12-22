@@ -13,95 +13,97 @@ impl ClusterInspectService {
     }
 
     pub async fn inspect_all_nodes(&self) -> Vec<ClusterNodeStatusResponse> {
-        let results = Cluster::call_all_daemon(|mut client| async move {
-            client
+        let daemonResults = Cluster::call_all_daemon(|mut daemonClient| async move {
+            daemonClient
                 .node_status(Cluster::request(DaemonNodeStatusAsk {}))
                 .await
         })
         .await;
 
-        let mut list: Vec<ClusterNodeStatusResponse> = results
+        let mut nodeStatusList: Vec<ClusterNodeStatusResponse> = daemonResults
             .into_iter()
-            .map(|(node, res)| match res {
-                Ok(ans) => ClusterNodeStatusResponse {
-                    node_kind: ans.node_kind,
-                    node_id: ans.node_id,
-                    process_name: ans.process_name,
-                    private_ip: node.private_ip.clone(),
-                    private_rpc_port: node.private_rpc_port,
-                    public_ip: node.public_ip.clone(),
-                    public_port: node.exposed_public_port(),
+            .map(|(nodeInfo, callResult)| match callResult {
+                Ok(nodeStatusAnswer) => ClusterNodeStatusResponse {
+                    node_kind: nodeStatusAnswer.node_kind,
+                    node_id: nodeStatusAnswer.node_id,
+                    process_name: nodeStatusAnswer.process_name,
+                    private_ip: nodeInfo.private_ip.clone(),
+                    private_rpc_port: nodeInfo.private_rpc_port,
+                    public_ip: nodeInfo.public_ip.clone(),
+                    public_port: nodeInfo.exposed_public_port(),
                     reachable: true,
-                    start_instant: ans.start_instant,
-                    system_time_millis: ans.system_time_millis,
-                    game_time_millis: ans.game_time_millis,
-                    offset_millis: ans.offset_millis,
-                    used_memory_mb: ans.used_memory_mb,
-                    max_memory_mb: ans.max_memory_mb,
-                    available_processors: ans.available_processors,
+                    start_instant: nodeStatusAnswer.start_instant,
+                    system_time_millis: nodeStatusAnswer.system_time_millis,
+                    game_time_millis: nodeStatusAnswer.game_time_millis,
+                    offset_millis: nodeStatusAnswer.offset_millis,
+                    used_memory_mb: nodeStatusAnswer.used_memory_mb,
+                    max_memory_mb: nodeStatusAnswer.max_memory_mb,
+                    available_processors: nodeStatusAnswer.available_processors,
                     error: String::new(),
                 },
-                Err(err) => ClusterNodeStatusResponse {
-                    node_kind: node.kind.as_str().to_string(),
-                    node_id: node.node_id.id(),
-                    process_name: node.process_name.clone(),
-                    private_ip: node.private_ip.clone(),
-                    private_rpc_port: node.private_rpc_port,
-                    public_ip: node.public_ip.clone(),
-                    public_port: node.exposed_public_port(),
+                Err(errorMessage) => ClusterNodeStatusResponse {
+                    node_kind: nodeInfo.kind.as_str().to_string(),
+                    node_id: nodeInfo.node_id.id(),
+                    process_name: nodeInfo.process_name.clone(),
+                    private_ip: nodeInfo.private_ip.clone(),
+                    private_rpc_port: nodeInfo.private_rpc_port,
+                    public_ip: nodeInfo.public_ip.clone(),
+                    public_port: nodeInfo.exposed_public_port(),
                     reachable: false,
-                    start_instant: node.start_instant,
+                    start_instant: nodeInfo.start_instant,
                     system_time_millis: 0,
                     game_time_millis: 0,
                     offset_millis: 0,
                     used_memory_mb: 0,
                     max_memory_mb: 0,
                     available_processors: 0,
-                    error: err,
+                    error: errorMessage,
                 },
             })
             .collect();
 
-        list.sort_by(|a, b| {
-            a.node_kind
-                .cmp(&b.node_kind)
-                .then_with(|| a.node_id.cmp(&b.node_id))
+        nodeStatusList.sort_by(|leftNode, rightNode| {
+            leftNode
+                .node_kind
+                .cmp(&rightNode.node_kind)
+                .then_with(|| leftNode.node_id.cmp(&rightNode.node_id))
         });
-        list
+        nodeStatusList
     }
 
     pub async fn reload_all_configs(&self) -> Vec<NodeConfigReloadResponse> {
-        let results = Cluster::call_all_daemon(|mut client| async move {
-            client
+        let daemonResults = Cluster::call_all_daemon(|mut daemonClient| async move {
+            daemonClient
                 .reload_config(Cluster::request(DaemonReloadConfigAsk {}))
                 .await
         })
         .await;
 
-        let mut list: Vec<NodeConfigReloadResponse> = results
+        let mut reloadResponseList: Vec<NodeConfigReloadResponse> = daemonResults
             .into_iter()
-            .map(|(node, res)| match res {
-                Ok(ans) => NodeConfigReloadResponse {
-                    node_kind: ans.node_kind,
-                    node_id: ans.node_id,
-                    ok: ans.ok,
-                    message: ans.message,
+            .map(|(nodeInfo, callResult)| match callResult {
+                Ok(reloadAnswer) => NodeConfigReloadResponse {
+                    node_kind: reloadAnswer.node_kind,
+                    node_id: reloadAnswer.node_id,
+                    ok: reloadAnswer.ok,
+                    message: reloadAnswer.message,
                 },
-                Err(err) => NodeConfigReloadResponse {
-                    node_kind: node.kind.as_str().to_string(),
-                    node_id: node.node_id.id(),
+                Err(errorMessage) => NodeConfigReloadResponse {
+                    node_kind: nodeInfo.kind.as_str().to_string(),
+                    node_id: nodeInfo.node_id.id(),
                     ok: false,
-                    message: err,
+                    message: errorMessage,
                 },
             })
             .collect();
 
-        list.sort_by(|a, b| {
-            a.node_kind
-                .cmp(&b.node_kind)
-                .then_with(|| a.node_id.cmp(&b.node_id))
+        reloadResponseList.sort_by(|leftNode, rightNode| {
+            leftNode
+                .node_kind
+                .cmp(&rightNode.node_kind)
+                .then_with(|| leftNode.node_id.cmp(&rightNode.node_id))
         });
-        list
+        reloadResponseList
     }
 }
 

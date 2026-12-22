@@ -17,17 +17,17 @@ impl IdGroup {
     const GROUP_SHIFT: u32 = Self::TIME_BITS + Self::SEQ_BITS;
     const TIME_SHIFT: u32 = Self::SEQ_BITS;
 
-    pub fn new(group: i32) -> Self {
+    pub fn new(groupIndex: i32) -> Self {
         assert!(
-            (0..1024).contains(&group),
-            "IdGroup 分组号超出范围(0..1023): {group}"
+            (0..1024).contains(&groupIndex),
+            "IdGroup 分组号超出范围(0..1023): {groupIndex}"
         );
-        let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
-        let init_id = (((group as u64) & Self::GROUP_MASK) << Self::GROUP_SHIFT)
-            | ((now_ms & Self::TIME_MASK) << Self::TIME_SHIFT)
+        let nowMillis = chrono::Utc::now().timestamp_millis().max(0) as u64;
+        let initialId = (((groupIndex as u64) & Self::GROUP_MASK) << Self::GROUP_SHIFT)
+            | ((nowMillis & Self::TIME_MASK) << Self::TIME_SHIFT)
             | (0u64 & Self::SEQ_MASK);
         Self {
-            counter: AtomicU64::new(init_id),
+            counter: AtomicU64::new(initialId),
         }
     }
 

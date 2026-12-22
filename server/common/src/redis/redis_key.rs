@@ -29,12 +29,12 @@ impl RedisKey {
     }
 
     pub fn validate_unique() {
-        let mut seen = HashSet::new();
-        for k in Self::all() {
+        let mut seenKeys = HashSet::new();
+        for redisKey in Self::all() {
             assert!(
-                seen.insert(k.key()),
+                seenKeys.insert(redisKey.key()),
                 "RedisKey 存在重复定义: {}",
-                k.key()
+                redisKey.key()
             );
         }
     }

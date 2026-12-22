@@ -13,19 +13,19 @@ impl GameRouteService {
     }
 
     pub fn select_game_address(&self) -> GameAddressResponse {
-        let discovery = NacosServiceDiscovery::global();
-        let center_ok = !discovery.get_nodes(NodeKind::Center).is_empty();
-        let room_ok = !discovery.get_nodes(NodeKind::Room).is_empty();
-        if !center_ok || !room_ok {
+        let serviceDiscovery = NacosServiceDiscovery::global();
+        let centerReady = !serviceDiscovery.get_nodes(NodeKind::Center).is_empty();
+        let roomReady = !serviceDiscovery.get_nodes(NodeKind::Room).is_empty();
+        if !centerReady || !roomReady {
             return GameAddressResponse {
                 ip: None,
                 port: None,
             };
         }
-        match discovery.choose_round_robin(NodeKind::Game) {
-            Some(node) => GameAddressResponse {
-                ip: Some(node.public_ip.clone()),
-                port: Some(node.exposed_public_port()),
+        match serviceDiscovery.choose_round_robin(NodeKind::Game) {
+            Some(gameNodeInfo) => GameAddressResponse {
+                ip: Some(gameNodeInfo.public_ip.clone()),
+                port: Some(gameNodeInfo.exposed_public_port()),
             },
             None => GameAddressResponse {
                 ip: None,
@@ -35,20 +35,20 @@ impl GameRouteService {
     }
 
     pub fn get_health_status(&self) -> HealthResponse {
-        let discovery = NacosServiceDiscovery::global();
-        let game_count = discovery.get_nodes(NodeKind::Game).len();
-        let center_count = discovery.get_nodes(NodeKind::Center).len();
-        let room_count = discovery.get_nodes(NodeKind::Room).len();
-        let status = if game_count >= 1 && center_count >= 1 && room_count >= 1 {
+        let serviceDiscovery = NacosServiceDiscovery::global();
+        let gameCount = serviceDiscovery.get_nodes(NodeKind::Game).len();
+        let centerCount = serviceDiscovery.get_nodes(NodeKind::Center).len();
+        let roomCount = serviceDiscovery.get_nodes(NodeKind::Room).len();
+        let statusText = if gameCount >= 1 && centerCount >= 1 && roomCount >= 1 {
             "ok"
         } else {
             "degraded"
         };
         HealthResponse {
-            status: status.to_string(),
-            game_count,
-            center_count,
-            room_count,
+            status: statusText.to_string(),
+            game_count: gameCount,
+            center_count: centerCount,
+            room_count: roomCount,
         }
     }
 }

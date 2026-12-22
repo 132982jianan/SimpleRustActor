@@ -55,15 +55,15 @@ impl GomokuRoomManager {
         if !roomSeat.online {
             return;
         }
-        let body = message.encode_to_vec();
+        let bodyBytes = message.encode_to_vec();
         let playerId = roomSeat.brief.player_id;
         let gameNodeId = roomSeat.game_node_id;
-        Cluster::post_game(gameNodeId, move |mut client| async move {
-            client
+        Cluster::post_game(gameNodeId, move |mut gameClient| async move {
+            gameClient
                 .push_to_player(Cluster::request(GamePushPlayerAsk {
                     player_id: playerId,
                     msg_id: M::MSG_ID as i32,
-                    body,
+                    body: bodyBytes,
                 }))
                 .await
         });
@@ -77,54 +77,54 @@ impl GomokuRoomManager {
 
     pub async fn handle_create(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomCreateAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomCreateAsk: GomokuRoomCreateAsk,
     ) -> Result<GomokuRoomCreateAnswer, String> {
-        if ask.players.len() != 2 {
-            ctx.close();
+        if gomokuRoomCreateAsk.players.len() != 2 {
+            gomokuRoomActor.close();
             return Ok(GomokuRoomCreateAnswer {
                 ok: false,
                 message: "五子棋房间必须恰好有 2 名玩家".to_string(),
             });
         }
 
-        let room_cfg = self.room_config.get();
-        let replay_id = match self.id_service.new_gomoku_replay_id().await {
-            Ok(id) => id,
-            Err(err) => {
-                ctx.close();
+        let roomConfig = self.room_config.get();
+        let replayId = match self.id_service.new_gomoku_replay_id().await {
+            Ok(allocatedReplayId) => allocatedReplayId,
+            Err(allocateError) => {
+                gomokuRoomActor.close();
                 return Ok(GomokuRoomCreateAnswer {
                     ok: false,
-                    message: format!("分配五子棋回放 ID 失败: {err}"),
+                    message: format!("分配五子棋回放 ID 失败: {allocateError}"),
                 });
             }
         };
 
-        let mut seats = Vec::with_capacity(2);
-        for init in ask.players {
-            let Some(brief) = init.brief else {
-                ctx.close();
+        let mut roomSeats = Vec::with_capacity(2);
+        for playerInit in gomokuRoomCreateAsk.players {
+            let Some(playerBrief) = playerInit.brief else {
+                gomokuRoomActor.close();
                 return Ok(GomokuRoomCreateAnswer {
                     ok: false,
                     message: "玩家信息缺失".to_string(),
                 });
             };
-            let color = GomokuPieceColor::try_from(init.color)
+            let pieceColor = GomokuPieceColor::try_from(playerInit.color)
                 .unwrap_or(GomokuPieceColor::GomokuPieceBlack);
-            seats.push(RoomSeat {
-                brief,
-                game_node_id: init.game_node_id,
-                color,
+            roomSeats.push(RoomSeat {
+                brief: playerBrief,
+                game_node_id: playerInit.game_node_id,
+                color: pieceColor,
                 online: true,
             });
         }
-        seats.sort_by_key(|s| s.color as i32);
+        roomSeats.sort_by_key(|roomSeat| roomSeat.color as i32);
 
-        let state = GomokuRoomActorState {
-            room_id: ask.room_id,
-            replay_id,
-            board: GomokuBoard::new(room_cfg.board_size),
-            seats,
+        let roomState = GomokuRoomActorState {
+            room_id: gomokuRoomCreateAsk.room_id,
+            replay_id: replayId,
+            board: GomokuBoard::new(roomConfig.board_size),
+            seats: roomSeats,
             current_turn: GomokuPieceColor::GomokuPieceBlack,
             last_move: None,
             finished: false,
@@ -133,13 +133,13 @@ impl GomokuRoomManager {
             replay_actions: Vec::new(),
         };
 
-        let snapshot = self.room_proto_manager.build_room_snapshot_push(&state);
-        Self::broadcast(&state, &snapshot);
+        let roomSnapshotPush = self.room_proto_manager.build_room_snapshot_push(&roomState);
+        Self::broadcast(&roomState, &roomSnapshotPush);
         info!(
             "创建纯内存五子棋房间成功: roomId={}, replayId={}, boardSize={}",
-            state.room_id, state.replay_id, room_cfg.board_size
+            roomState.room_id, roomState.replay_id, roomConfig.board_size
         );
-        ctx.set_state(state);
+        gomokuRoomActor.set_state(roomState);
         Ok(GomokuRoomCreateAnswer {
             ok: true,
             message: "OK".to_string(),
@@ -148,47 +148,51 @@ impl GomokuRoomManager {
 
     pub async fn handle_reconnect(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomPlayerReconnectAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomPlayerReconnectAsk: GomokuRoomPlayerReconnectAsk,
     ) -> Result<GomokuRoomPlayerReconnectAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomPlayerReconnectAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
         };
-        if state.finished {
+        if roomState.finished {
             return Ok(GomokuRoomPlayerReconnectAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
         }
-        let Some(seat) = state.find_seat_mut(ask.player_id) else {
+        let Some(roomSeat) = roomState.find_seat_mut(gomokuRoomPlayerReconnectAsk.player_id) else {
             return Ok(GomokuRoomPlayerReconnectAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
         };
 
-        seat.game_node_id = ask.new_game_node_id;
-        seat.online = true;
-        if let Some(latest) = ask.latest_brief {
-            seat.brief = latest;
+        roomSeat.game_node_id = gomokuRoomPlayerReconnectAsk.new_game_node_id;
+        roomSeat.online = true;
+        if let Some(latestBrief) = gomokuRoomPlayerReconnectAsk.latest_brief {
+            roomSeat.brief = latestBrief;
         }
-        let reconnectedSeat = seat.clone();
-        let snapshot = self.room_proto_manager.build_room_snapshot_push(state);
-        Self::post_to_seat(&reconnectedSeat, &snapshot);
+        let reconnectedSeat = roomSeat.clone();
+        let roomSnapshotPush = self.room_proto_manager.build_room_snapshot_push(roomState);
+        Self::post_to_seat(&reconnectedSeat, &roomSnapshotPush);
 
-        if let Some(opponentSeat) = state.find_opponent(ask.player_id) {
-            let statusPush =
-                self.room_proto_manager
-                    .build_player_status_push(state.room_id, ask.player_id, true);
-            Self::post_to_seat(opponentSeat, &statusPush);
+        if let Some(opponentSeat) = roomState.find_opponent(gomokuRoomPlayerReconnectAsk.player_id) {
+            let playerStatusPush = self.room_proto_manager.build_player_status_push(
+                roomState.room_id,
+                gomokuRoomPlayerReconnectAsk.player_id,
+                true,
+            );
+            Self::post_to_seat(opponentSeat, &playerStatusPush);
         }
 
         info!(
             "玩家断线重连恢复五子棋房间: roomId={}, playerId={}, newGameNode=game{}",
-            state.room_id, ask.player_id, ask.new_game_node_id
+            roomState.room_id,
+            gomokuRoomPlayerReconnectAsk.player_id,
+            gomokuRoomPlayerReconnectAsk.new_game_node_id
         );
         Ok(GomokuRoomPlayerReconnectAnswer {
             ok: true,
@@ -198,29 +202,39 @@ impl GomokuRoomManager {
 
     pub async fn handle_offline(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomPlayerOfflineAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomPlayerOfflineAsk: GomokuRoomPlayerOfflineAsk,
     ) -> Result<GomokuRoomPlayerOfflineAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomPlayerOfflineAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
         };
-        if let Some(seat) = state.find_seat_mut(ask.player_id) {
-            seat.online = false;
+        let wasOnline = if let Some(roomSeat) =
+            roomState.find_seat_mut(gomokuRoomPlayerOfflineAsk.player_id)
+        {
+            let previousOnline = roomSeat.online;
+            roomSeat.online = false;
+            previousOnline
         } else {
             return Ok(GomokuRoomPlayerOfflineAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
-        }
+        };
 
-        if let Some(opponentSeat) = state.find_opponent(ask.player_id) {
-            let statusPush =
-                self.room_proto_manager
-                    .build_player_status_push(state.room_id, ask.player_id, false);
-            Self::post_to_seat(opponentSeat, &statusPush);
+        if wasOnline {
+            if let Some(opponentSeat) =
+                roomState.find_opponent(gomokuRoomPlayerOfflineAsk.player_id)
+            {
+                let playerStatusPush = self.room_proto_manager.build_player_status_push(
+                    roomState.room_id,
+                    gomokuRoomPlayerOfflineAsk.player_id,
+                    false,
+                );
+                Self::post_to_seat(opponentSeat, &playerStatusPush);
+            }
         }
 
         Ok(GomokuRoomPlayerOfflineAnswer {
@@ -231,52 +245,54 @@ impl GomokuRoomManager {
 
     pub async fn handle_move(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomMoveAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomMoveAsk: GomokuRoomMoveAsk,
     ) -> Result<GomokuRoomMoveAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        if state.finished {
+        if roomState.finished {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuAlreadyFinished as i32,
                 }),
             });
         }
-        let Some(req) = ask.request else {
+        let Some(moveRequest) = gomokuRoomMoveAsk.request else {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::ErrInvalidParam as i32,
                 }),
             });
         };
-        let Some(seat) = state.find_seat(ask.player_id).cloned() else {
+        let Some(roomSeat) = roomState.find_seat(gomokuRoomMoveAsk.player_id).cloned() else {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        if state.current_turn != seat.color {
+        if roomState.current_turn != roomSeat.color {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuNotYourTurn as i32,
                 }),
             });
         }
-        if !state.board.in_bounds(req.x, req.y) {
+        if !roomState.board.in_bounds(moveRequest.x, moveRequest.y) {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuOutOfBounds as i32,
                 }),
             });
         }
-        if state.board.get(req.x, req.y) != GomokuPieceColor::GomokuPieceNone as i32 {
+        if roomState.board.get(moveRequest.x, moveRequest.y)
+            != GomokuPieceColor::GomokuPieceNone as i32
+        {
             return Ok(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuCellOccupied as i32,
@@ -284,52 +300,56 @@ impl GomokuRoomManager {
             });
         }
 
-        let step = state.board.place(req.x, req.y, seat.color);
-        let now_ms = GameClock::global().now_millis();
-        let move_rec = GomokuMoveRecord {
-            step,
-            x: req.x,
-            y: req.y,
-            color: seat.color as i32,
-            player_id: ask.player_id,
-            timestamp: now_ms,
+        let stepNumber = roomState
+            .board
+            .place(moveRequest.x, moveRequest.y, roomSeat.color);
+        let nowMillis = GameClock::global().now_millis();
+        let moveRecord = GomokuMoveRecord {
+            step: stepNumber,
+            x: moveRequest.x,
+            y: moveRequest.y,
+            color: roomSeat.color as i32,
+            player_id: gomokuRoomMoveAsk.player_id,
+            timestamp: nowMillis,
         };
-        state.last_move = Some(move_rec.clone());
-        state.pending_draw_offer_by = 0;
-        state.replay_actions.push(GomokuReplayActionDoc {
+        roomState.last_move = Some(moveRecord.clone());
+        roomState.pending_draw_offer_by = 0;
+        roomState.replay_actions.push(GomokuReplayActionDoc {
             kind: GomokuReplayActionKind::GomokuReplayMove as i32,
-            color: seat.color as i32,
-            x: req.x,
-            y: req.y,
+            color: roomSeat.color as i32,
+            x: moveRequest.x,
+            y: moveRequest.y,
         });
 
-        let won = state.board.check_five_in_row(req.x, req.y, seat.color);
-        let full = !won && state.board.is_full();
-        let next_turn = if won || full {
+        let hasWon = roomState
+            .board
+            .check_five_in_row(moveRequest.x, moveRequest.y, roomSeat.color);
+        let isBoardFull = !hasWon && roomState.board.is_full();
+        let nextTurnColor = if hasWon || isBoardFull {
             GomokuPieceColor::GomokuPieceNone
-        } else if seat.color == GomokuPieceColor::GomokuPieceBlack {
+        } else if roomSeat.color == GomokuPieceColor::GomokuPieceBlack {
             GomokuPieceColor::GomokuPieceWhite
         } else {
             GomokuPieceColor::GomokuPieceBlack
         };
-        state.current_turn = next_turn;
+        roomState.current_turn = nextTurnColor;
 
         let movePush =
             self.room_proto_manager
-                .build_move_push(state.room_id, move_rec, next_turn);
-        Self::broadcast(state, &movePush);
+                .build_move_push(roomState.room_id, moveRecord, nextTurnColor);
+        Self::broadcast(roomState, &movePush);
 
-        if won {
+        if hasWon {
             self.finish_game(
-                ctx,
-                seat.color,
-                ask.player_id,
+                gomokuRoomActor,
+                roomSeat.color,
+                gomokuRoomMoveAsk.player_id,
                 GomokuGameOverReason::GomokuGameOverFiveInRow,
             )
             .await;
-        } else if full {
+        } else if isBoardFull {
             self.finish_game(
-                ctx,
+                gomokuRoomActor,
                 GomokuPieceColor::GomokuPieceNone,
                 0,
                 GomokuGameOverReason::GomokuGameOverBoardFull,
@@ -346,31 +366,34 @@ impl GomokuRoomManager {
 
     pub async fn handle_resign(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomResignAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomResignAsk: GomokuRoomResignAsk,
     ) -> Result<GomokuRoomResignAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        if state.finished {
+        if roomState.finished {
             return Ok(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
                     code: ErrorCode::GomokuAlreadyFinished as i32,
                 }),
             });
         }
-        let Some(seat) = state.find_seat(ask.player_id).cloned() else {
+        let Some(roomSeat) = roomState.find_seat(gomokuRoomResignAsk.player_id).cloned() else {
             return Ok(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        let Some(opp) = state.find_opponent(ask.player_id).cloned() else {
+        let Some(opponentSeat) = roomState
+            .find_opponent(gomokuRoomResignAsk.player_id)
+            .cloned()
+        else {
             return Ok(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
@@ -378,17 +401,17 @@ impl GomokuRoomManager {
             });
         };
 
-        state.replay_actions.push(GomokuReplayActionDoc {
+        roomState.replay_actions.push(GomokuReplayActionDoc {
             kind: GomokuReplayActionKind::GomokuReplayResign as i32,
-            color: seat.color as i32,
+            color: roomSeat.color as i32,
             x: 0,
             y: 0,
         });
 
         self.finish_game(
-            ctx,
-            opp.color,
-            opp.brief.player_id,
+            gomokuRoomActor,
+            opponentSeat.color,
+            opponentSeat.brief.player_id,
             GomokuGameOverReason::GomokuGameOverResign,
         )
         .await;
@@ -402,38 +425,44 @@ impl GomokuRoomManager {
 
     pub async fn handle_draw_offer(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomDrawOfferAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomDrawOfferAsk: GomokuRoomDrawOfferAsk,
     ) -> Result<GomokuRoomDrawOfferAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        if state.finished {
+        if roomState.finished {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuAlreadyFinished as i32,
                 }),
             });
         }
-        if state.pending_draw_offer_by != 0 {
+        if roomState.pending_draw_offer_by != 0 {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuDrawAlreadyPending as i32,
                 }),
             });
         }
-        let Some(seat) = state.find_seat(ask.player_id).cloned() else {
+        let Some(roomSeat) = roomState
+            .find_seat(gomokuRoomDrawOfferAsk.player_id)
+            .cloned()
+        else {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        let Some(opp) = state.find_opponent(ask.player_id).cloned() else {
+        let Some(opponentSeat) = roomState
+            .find_opponent(gomokuRoomDrawOfferAsk.player_id)
+            .cloned()
+        else {
             return Ok(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
@@ -441,20 +470,20 @@ impl GomokuRoomManager {
             });
         };
 
-        state.pending_draw_offer_by = ask.player_id;
-        state.replay_actions.push(GomokuReplayActionDoc {
+        roomState.pending_draw_offer_by = gomokuRoomDrawOfferAsk.player_id;
+        roomState.replay_actions.push(GomokuReplayActionDoc {
             kind: GomokuReplayActionKind::GomokuReplayOfferDraw as i32,
-            color: seat.color as i32,
+            color: roomSeat.color as i32,
             x: 0,
             y: 0,
         });
 
         let drawOfferPush = self.room_proto_manager.build_draw_offer_push(
-            state.room_id,
-            ask.player_id,
-            seat.brief.nickname,
+            roomState.room_id,
+            gomokuRoomDrawOfferAsk.player_id,
+            roomSeat.brief.nickname,
         );
-        Self::post_to_seat(&opp, &drawOfferPush);
+        Self::post_to_seat(&opponentSeat, &drawOfferPush);
 
         Ok(GomokuRoomDrawOfferAnswer {
             response: Some(GomokuDrawOfferResp {
@@ -465,38 +494,43 @@ impl GomokuRoomManager {
 
     pub async fn handle_draw_respond(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomDrawRespondAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomDrawRespondAsk: GomokuRoomDrawRespondAsk,
     ) -> Result<GomokuRoomDrawRespondAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
         };
-        if state.finished {
+        if roomState.finished {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::GomokuAlreadyFinished as i32,
                 }),
             });
         }
-        let Some(req) = ask.request else {
+        let Some(drawRespondRequest) = gomokuRoomDrawRespondAsk.request else {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::ErrInvalidParam as i32,
                 }),
             });
         };
-        if state.pending_draw_offer_by == 0 || state.pending_draw_offer_by == ask.player_id {
+        if roomState.pending_draw_offer_by == 0
+            || roomState.pending_draw_offer_by == gomokuRoomDrawRespondAsk.player_id
+        {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::GomokuDrawNoPending as i32,
                 }),
             });
         }
-        let Some(seat) = state.find_seat(ask.player_id).cloned() else {
+        let Some(roomSeat) = roomState
+            .find_seat(gomokuRoomDrawRespondAsk.player_id)
+            .cloned()
+        else {
             return Ok(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
@@ -504,29 +538,29 @@ impl GomokuRoomManager {
             });
         };
 
-        state.pending_draw_offer_by = 0;
-        let action_kind = if req.accept {
+        roomState.pending_draw_offer_by = 0;
+        let replayActionKind = if drawRespondRequest.accept {
             GomokuReplayActionKind::GomokuReplayAcceptDraw
         } else {
             GomokuReplayActionKind::GomokuReplayRejectDraw
         };
-        state.replay_actions.push(GomokuReplayActionDoc {
-            kind: action_kind as i32,
-            color: seat.color as i32,
+        roomState.replay_actions.push(GomokuReplayActionDoc {
+            kind: replayActionKind as i32,
+            color: roomSeat.color as i32,
             x: 0,
             y: 0,
         });
 
         let drawResultPush = self.room_proto_manager.build_draw_result_push(
-            state.room_id,
-            req.accept,
-            ask.player_id,
+            roomState.room_id,
+            drawRespondRequest.accept,
+            gomokuRoomDrawRespondAsk.player_id,
         );
-        Self::broadcast(state, &drawResultPush);
+        Self::broadcast(roomState, &drawResultPush);
 
-        if req.accept {
+        if drawRespondRequest.accept {
             self.finish_game(
-                ctx,
+                gomokuRoomActor,
                 GomokuPieceColor::GomokuPieceNone,
                 0,
                 GomokuGameOverReason::GomokuGameOverDrawAgree,
@@ -543,25 +577,28 @@ impl GomokuRoomManager {
 
     pub async fn handle_chat_history(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomChatHistoryAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomChatHistoryAsk: GomokuRoomChatHistoryAsk,
     ) -> Result<GomokuRoomChatHistoryAnswer, String> {
-        let Some(state) = ctx.state() else {
+        let Some(roomState) = gomokuRoomActor.state() else {
             return Ok(GomokuRoomChatHistoryAnswer {
                 response: Some(ChatHistoryResp {
                     code: ErrorCode::ChatNotInRoom as i32,
                     channel: ChatChannel::ChatRoom as i32,
-                    target_id: ask.room_id,
+                    target_id: gomokuRoomChatHistoryAsk.room_id,
                     messages: Vec::new(),
                 }),
             });
         };
-        if state.find_seat(ask.player_id).is_none() {
+        if roomState
+            .find_seat(gomokuRoomChatHistoryAsk.player_id)
+            .is_none()
+        {
             return Ok(GomokuRoomChatHistoryAnswer {
                 response: Some(ChatHistoryResp {
                     code: ErrorCode::ChatNotInRoom as i32,
                     channel: ChatChannel::ChatRoom as i32,
-                    target_id: ask.room_id,
+                    target_id: gomokuRoomChatHistoryAsk.room_id,
                     messages: Vec::new(),
                 }),
             });
@@ -570,32 +607,35 @@ impl GomokuRoomManager {
             response: Some(ChatHistoryResp {
                 code: ErrorCode::ErrOk as i32,
                 channel: ChatChannel::ChatRoom as i32,
-                target_id: state.room_id,
-                messages: state.recent_chats.iter().cloned().collect(),
+                target_id: roomState.room_id,
+                messages: roomState.recent_chats.iter().cloned().collect(),
             }),
         })
     }
 
     pub async fn handle_chat_send(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomChatSendAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomChatSendAsk: GomokuRoomChatSendAsk,
     ) -> Result<GomokuRoomChatSendAnswer, String> {
-        let Some(state) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ChatNotInRoom as i32,
                 }),
             });
         };
-        let Some(req) = ask.request else {
+        let Some(chatSendRequest) = gomokuRoomChatSendAsk.request else {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ErrInvalidParam as i32,
                 }),
             });
         };
-        let Some(seat) = state.find_seat(ask.player_id).cloned() else {
+        let Some(roomSeat) = roomState
+            .find_seat(gomokuRoomChatSendAsk.player_id)
+            .cloned()
+        else {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ChatNotInRoom as i32,
@@ -603,16 +643,16 @@ impl GomokuRoomManager {
             });
         };
 
-        let room_cfg = self.room_config.get();
-        let trimmed = req.content.trim();
-        if trimmed.is_empty() {
+        let roomConfig = self.room_config.get();
+        let trimmedContent = chatSendRequest.content.trim();
+        if trimmedContent.is_empty() {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ChatEmptyContent as i32,
                 }),
             });
         }
-        if trimmed.chars().count() > room_cfg.chat_max_content_len {
+        if trimmedContent.chars().count() > roomConfig.chat_max_content_len {
             return Ok(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ChatTooLong as i32,
@@ -620,23 +660,25 @@ impl GomokuRoomManager {
             });
         }
 
-        let msg = ChatMessage {
+        let chatMessage = ChatMessage {
             msg_uid: self.id_service.new_chat_id(),
             channel: ChatChannel::ChatRoom as i32,
-            sender_id: ask.player_id,
-            sender_name: seat.brief.nickname,
-            target_id: state.room_id,
-            content: trimmed.to_string(),
+            sender_id: gomokuRoomChatSendAsk.player_id,
+            sender_name: roomSeat.brief.nickname,
+            target_id: roomState.room_id,
+            content: trimmedContent.to_string(),
             timestamp: GameClock::global().now_millis(),
         };
 
-        state.recent_chats.push_back(msg.clone());
-        while state.recent_chats.len() > room_cfg.chat_history_limit {
-            state.recent_chats.pop_front();
+        roomState.recent_chats.push_back(chatMessage.clone());
+        while roomState.recent_chats.len() > roomConfig.chat_history_limit {
+            roomState.recent_chats.pop_front();
         }
 
-        let chatPush = self.room_proto_manager.build_chat_message_push(msg);
-        Self::broadcast(state, &chatPush);
+        let chatMessagePush = self
+            .room_proto_manager
+            .build_chat_message_push(chatMessage);
+        Self::broadcast(roomState, &chatMessagePush);
 
         Ok(GomokuRoomChatSendAnswer {
             response: Some(ChatSendResp {
@@ -647,27 +689,27 @@ impl GomokuRoomManager {
 
     pub async fn handle_shutdown(
         &self,
-        ctx: &mut GomokuRoomActor,
-        ask: GomokuRoomShutdownAsk,
+        gomokuRoomActor: &mut GomokuRoomActor,
+        gomokuRoomShutdownAsk: GomokuRoomShutdownAsk,
     ) -> Result<ActorAnswer, String> {
-        if let Some(state) = ctx.state() {
+        if let Some(roomState) = gomokuRoomActor.state() {
             info!(
                 "Room 停服销毁纯内存房间: roomId={}, reason={}",
-                state.room_id, ask.reason
+                roomState.room_id, gomokuRoomShutdownAsk.reason
             );
         }
-        ctx.close();
+        gomokuRoomActor.close();
         Ok(ActorAnswer { ok: true })
     }
 
     async fn finish_game(
         &self,
-        ctx: &mut GomokuRoomActor,
+        gomokuRoomActor: &mut GomokuRoomActor,
         winnerColor: GomokuPieceColor,
         winnerPlayerId: i64,
-        reason: GomokuGameOverReason,
+        gameOverReason: GomokuGameOverReason,
     ) {
-        let Some(roomState) = ctx.state_mut() else {
+        let Some(roomState) = gomokuRoomActor.state_mut() else {
             return;
         };
         if roomState.finished {
@@ -684,7 +726,7 @@ impl GomokuRoomManager {
         let moveCount = roomState.board.total_steps();
         let seatsSnapshot = roomState.seats.clone();
         let replayActions = roomState.replay_actions.clone();
-        ctx.close();
+        gomokuRoomActor.close();
 
         let roomConfig = self.room_config.get();
         let roomProtoManager = self.room_proto_manager.arc();
@@ -698,15 +740,15 @@ impl GomokuRoomManager {
 
             let blackSeat = seatsSnapshot
                 .iter()
-                .find(|seat| seat.color == GomokuPieceColor::GomokuPieceBlack)
+                .find(|roomSeat| roomSeat.color == GomokuPieceColor::GomokuPieceBlack)
                 .cloned();
             let whiteSeat = seatsSnapshot
                 .iter()
-                .find(|seat| seat.color == GomokuPieceColor::GomokuPieceWhite)
+                .find(|roomSeat| roomSeat.color == GomokuPieceColor::GomokuPieceWhite)
                 .cloned();
 
             if let (Some(blackSeat), Some(whiteSeat)) = (blackSeat, whiteSeat) {
-                let replayDoc = DbGomokuReplay {
+                let replayDocument = DbGomokuReplay {
                     replay_id: replayId,
                     board_size: boardSize,
                     black_player_id: blackSeat.brief.player_id,
@@ -714,24 +756,25 @@ impl GomokuRoomManager {
                     white_player_id: whiteSeat.brief.player_id,
                     white_nickname: whiteSeat.brief.nickname.clone(),
                     winner_color: winnerColor as i32,
-                    reason: reason as i32,
+                    reason: gameOverReason as i32,
                     move_count: moveCount,
                     ended_at: BsonDateTime::from_millis(endedAtMillis),
                     expire_at: BsonDateTime::from_millis(expireAtMillis),
                     actions: replayActions,
                 };
-                if let Err(error) = Db::global().db_gomoku_replay.insert(&replayDoc).await {
+                if let Err(insertError) = Db::global().db_gomoku_replay.insert(&replayDocument).await
+                {
                     error!(
                         "归档五子棋终局棋谱失败: roomId={}, replayId={}, err={:?}",
-                        roomId, replayId, error
+                        roomId, replayId, insertError
                     );
                 } else {
                     info!(
                         "归档五子棋棋谱成功: replayId={}, roomId={}, moves={}, actions={}",
                         replayId,
                         roomId,
-                        replayDoc.move_count,
-                        replayDoc.actions.len()
+                        replayDocument.move_count,
+                        replayDocument.actions.len()
                     );
                 }
             }
@@ -758,7 +801,7 @@ impl GomokuRoomManager {
                     score_delta: scoreDelta,
                     winner_color: winnerColor as i32,
                     winner_player_id: winnerPlayerId,
-                    reason: reason as i32,
+                    reason: gameOverReason as i32,
                     replay_id: replayId,
                     ended_at_millis: endedAtMillis,
                     move_count: moveCount,
@@ -766,8 +809,8 @@ impl GomokuRoomManager {
 
                 let settleAnswer = Cluster::call_game(
                     roomSeat.game_node_id,
-                    move |mut client| async move {
-                        client
+                    move |mut gameClient| async move {
+                        gameClient
                             .notify_gomoku_game_settle(Cluster::request(settleAsk))
                             .await
                     },
@@ -812,15 +855,15 @@ impl GomokuRoomManager {
                 roomId,
                 winnerColor,
                 winnerPlayerId,
-                reason,
+                gameOverReason,
                 settleDetails,
             );
             for roomSeat in &seatsSnapshot {
                 Self::post_to_seat(roomSeat, &gameOverPush);
             }
 
-            Cluster::post_center(move |mut client| async move {
-                client
+            Cluster::post_center(move |mut centerClient| async move {
+                centerClient
                     .gomoku_room_finished(Cluster::request(CenterGomokuRoomFinishedAsk {
                         room_id: roomId,
                         player_ids: playerIds,
@@ -830,7 +873,7 @@ impl GomokuRoomManager {
 
             info!(
                 "五子棋房间终局结算完成并销毁: roomId={}, winnerColor={:?}, reason={:?}",
-                roomId, winnerColor, reason
+                roomId, winnerColor, gameOverReason
             );
         });
     }
@@ -873,7 +916,11 @@ impl GomokuRoomManager {
         }
         if let Some(beansRankConfig) = rankConfig.get_by_rank_type(RankType::RankBeans) {
             let _ = rankRedisManager
-                .update_rank_score(&beansRankConfig.redis_key, dbPlayer.player_id, dbPlayer.beans)
+                .update_rank_score(
+                    &beansRankConfig.redis_key,
+                    dbPlayer.player_id,
+                    dbPlayer.beans,
+                )
                 .await;
         }
         Some((dbPlayer.beans, dbPlayer.score))

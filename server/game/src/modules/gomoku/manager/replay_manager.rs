@@ -48,29 +48,30 @@ impl GomokuReplayManager {
             Ok(cursor) => cursor,
             Err(error) => {
                 warn!("查询五子棋历史棋谱列表失败: {:?}", error);
-                let errorResp = self
+                let errorResponse = self
                     .gomoku_proto_manager
                     .build_replay_list_error_resp(ErrorCode::ErrServerBusy);
-                self.player_service.post_to_client(playerState, &errorResp);
+                self.player_service
+                    .post_to_client(playerState, &errorResponse);
                 return;
             }
         };
 
-        let replayDocs = replayCursor
+        let replayDocuments = replayCursor
             .try_collect::<Vec<_>>()
             .await
             .unwrap_or_default();
-        let replayListResp = self
+        let replayListResponse = self
             .gomoku_proto_manager
-            .build_replay_list_resp(&replayDocs);
+            .build_replay_list_resp(&replayDocuments);
         self.player_service
-            .post_to_client(playerState, &replayListResp);
+            .post_to_client(playerState, &replayListResponse);
     }
 
     pub async fn handle_replay_play(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuReplayPlayReq: GomokuReplayPlayReq,
+        gomokuReplayPlayRequest: GomokuReplayPlayReq,
     ) {
         let Some(playerState) = playerActor.state() else {
             return;
@@ -78,41 +79,45 @@ impl GomokuReplayManager {
         let playerId = playerState.player.player_id;
         let nowMillis = GameClock::global().now_millis();
 
-        let replayDocOption = match Db::global()
+        let replayDocumentOption = match Db::global()
             .db_gomoku_replay
-            .find_by_id(gomokuReplayPlayReq.replay_id)
+            .find_by_id(gomokuReplayPlayRequest.replay_id)
             .await
         {
-            Ok(replayDoc) => replayDoc,
+            Ok(replayDocument) => replayDocument,
             Err(error) => {
                 warn!("查询单局五子棋棋谱失败: {:?}", error);
                 None
             }
         };
 
-        let Some(replayDoc) = replayDocOption else {
-            let errorResp = self.gomoku_proto_manager.build_replay_play_error_resp(
+        let Some(replayDocument) = replayDocumentOption else {
+            let errorResponse = self.gomoku_proto_manager.build_replay_play_error_resp(
                 ErrorCode::GomokuReplayUnavailable,
-                gomokuReplayPlayReq.replay_id,
+                gomokuReplayPlayRequest.replay_id,
             );
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         };
 
         // 二次校验归属与逻辑时间有效期（不暴露 roomId）
-        if !replayDoc.involves_player(playerId)
-            || replayDoc.expire_at.timestamp_millis() <= nowMillis
+        if !replayDocument.involves_player(playerId)
+            || replayDocument.expire_at.timestamp_millis() <= nowMillis
         {
-            let errorResp = self.gomoku_proto_manager.build_replay_play_error_resp(
+            let errorResponse = self.gomoku_proto_manager.build_replay_play_error_resp(
                 ErrorCode::GomokuReplayUnavailable,
-                gomokuReplayPlayReq.replay_id,
+                gomokuReplayPlayRequest.replay_id,
             );
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
 
-        let replayPlayResp = self.gomoku_proto_manager.build_replay_play_resp(&replayDoc);
+        let replayPlayResponse = self
+            .gomoku_proto_manager
+            .build_replay_play_resp(&replayDocument);
         self.player_service
-            .post_to_client(playerState, &replayPlayResp);
+            .post_to_client(playerState, &replayPlayResponse);
     }
 }

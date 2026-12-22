@@ -39,35 +39,35 @@ impl GomokuMatchManager {
             return;
         };
         if playerState.room_id > 0 {
-            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+            let matchStartResponse = self.gomoku_proto_manager.build_match_start_resp(
                 ErrorCode::MatchAlreadyInRoom as i32,
                 playerState.player.beans,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &matchStartResp);
+                .post_to_client(playerState, &matchStartResponse);
             return;
         }
         if playerState.matching {
-            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+            let matchStartResponse = self.gomoku_proto_manager.build_match_start_resp(
                 ErrorCode::MatchAlreadyInQueue as i32,
                 playerState.player.beans,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &matchStartResp);
+                .post_to_client(playerState, &matchStartResponse);
             return;
         }
 
         let matchEntryFee = self.room_config.get().match_entry_fee;
         if playerState.player.beans < matchEntryFee {
-            let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+            let matchStartResponse = self.gomoku_proto_manager.build_match_start_resp(
                 ErrorCode::BeanNotEnough as i32,
                 playerState.player.beans,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &matchStartResp);
+                .post_to_client(playerState, &matchStartResponse);
             return;
         }
 
@@ -77,8 +77,8 @@ impl GomokuMatchManager {
         let playerBrief = playerState.player.to_brief(true);
         let selfGameNodeId = NodeContext::node_id().id();
 
-        let joinMatchAnswer = Cluster::call_center(move |mut client| async move {
-            client
+        let joinMatchAnswer = Cluster::call_center(move |mut centerClient| async move {
+            centerClient
                 .join_gomoku_match(Cluster::request(CenterJoinGomokuMatchAsk {
                     brief: Some(playerBrief),
                     game_node_id: selfGameNodeId,
@@ -94,13 +94,13 @@ impl GomokuMatchManager {
                 self.rank_service
                     .sync_player_ranks(&playerState.player)
                     .await;
-                let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                let matchStartResponse = self.gomoku_proto_manager.build_match_start_resp(
                     ErrorCode::ErrOk as i32,
                     playerState.player.beans,
                     answer.queue_size,
                 );
                 self.player_service
-                    .post_to_client(playerState, &matchStartResp);
+                    .post_to_client(playerState, &matchStartResponse);
                 self.player_service.post_player_info_sync(playerState);
             }
             otherAnswer => {
@@ -110,13 +110,13 @@ impl GomokuMatchManager {
                 let errorCode = otherAnswer
                     .map(|answer| answer.code)
                     .unwrap_or(ErrorCode::ErrServerBusy as i32);
-                let matchStartResp = self.gomoku_proto_manager.build_match_start_resp(
+                let matchStartResponse = self.gomoku_proto_manager.build_match_start_resp(
                     errorCode,
                     playerState.player.beans,
                     0,
                 );
                 self.player_service
-                    .post_to_client(playerState, &matchStartResp);
+                    .post_to_client(playerState, &matchStartResponse);
             }
         }
     }
@@ -126,18 +126,18 @@ impl GomokuMatchManager {
             return;
         };
         if !playerState.matching {
-            let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+            let matchCancelResponse = self.gomoku_proto_manager.build_match_cancel_resp(
                 ErrorCode::MatchNotInQueue as i32,
                 playerState.player.beans,
             );
             self.player_service
-                .post_to_client(playerState, &matchCancelResp);
+                .post_to_client(playerState, &matchCancelResponse);
             return;
         }
 
         let playerId = playerState.player.player_id;
-        let cancelMatchAnswer = Cluster::call_center(move |mut client| async move {
-            client
+        let cancelMatchAnswer = Cluster::call_center(move |mut centerClient| async move {
+            centerClient
                 .cancel_gomoku_match(Cluster::request(CenterCancelGomokuMatchAsk {
                     player_id: playerId,
                 }))
@@ -155,30 +155,30 @@ impl GomokuMatchManager {
                 self.rank_service
                     .sync_player_ranks(&playerState.player)
                     .await;
-                let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+                let matchCancelResponse = self.gomoku_proto_manager.build_match_cancel_resp(
                     ErrorCode::ErrOk as i32,
                     playerState.player.beans,
                 );
                 self.player_service
-                    .post_to_client(playerState, &matchCancelResp);
+                    .post_to_client(playerState, &matchCancelResponse);
                 self.player_service.post_player_info_sync(playerState);
             }
             Some(answer) => {
                 // 已经被成局弹出队列，不可退豆（杜绝“既退豆又开房”竞态）
                 playerState.matching = false;
-                let matchCancelResp = self
+                let matchCancelResponse = self
                     .gomoku_proto_manager
                     .build_match_cancel_resp(answer.code, playerState.player.beans);
                 self.player_service
-                    .post_to_client(playerState, &matchCancelResp);
+                    .post_to_client(playerState, &matchCancelResponse);
             }
             None => {
-                let matchCancelResp = self.gomoku_proto_manager.build_match_cancel_resp(
+                let matchCancelResponse = self.gomoku_proto_manager.build_match_cancel_resp(
                     ErrorCode::ErrServerBusy as i32,
                     playerState.player.beans,
                 );
                 self.player_service
-                    .post_to_client(playerState, &matchCancelResp);
+                    .post_to_client(playerState, &matchCancelResponse);
             }
         }
     }

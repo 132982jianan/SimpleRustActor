@@ -22,37 +22,43 @@ pub struct GomokuPlayManager {
 }
 
 impl GomokuPlayManager {
-    pub async fn handle_move(&self, playerActor: &mut PlayerActor, gomokuMoveReq: GomokuMoveReq) {
+    pub async fn handle_move(
+        &self,
+        playerActor: &mut PlayerActor,
+        gomokuMoveRequest: GomokuMoveReq,
+    ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self
+            let errorResponse = self
                 .gomoku_proto_manager
                 .build_move_resp(ErrorCode::GomokuRoomNotFound);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let gomokuMoveResp = Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-            client
-                .gomoku_move(Cluster::request(GomokuRoomMoveAsk {
-                    player_id: playerId,
-                    room_id: roomId,
-                    request: Some(gomokuMoveReq),
-                }))
-                .await
-        })
-        .await
-        .and_then(|answer| answer.response)
-        .unwrap_or_else(|| {
-            self.gomoku_proto_manager
-                .build_move_resp(ErrorCode::GomokuRoomNotFound)
-        });
+        let gomokuMoveResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
+                    .gomoku_move(Cluster::request(GomokuRoomMoveAsk {
+                        player_id: playerId,
+                        room_id: roomId,
+                        request: Some(gomokuMoveRequest),
+                    }))
+                    .await
+            })
+            .await
+            .and_then(|answer| answer.response)
+            .unwrap_or_else(|| {
+                self.gomoku_proto_manager
+                    .build_move_resp(ErrorCode::GomokuRoomNotFound)
+            });
         self.player_service
-            .post_to_client(playerState, &gomokuMoveResp);
+            .post_to_client(playerState, &gomokuMoveResponse);
     }
 
     pub async fn handle_resign(&self, playerActor: &mut PlayerActor) {
@@ -60,18 +66,19 @@ impl GomokuPlayManager {
             return;
         };
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self
+            let errorResponse = self
                 .gomoku_proto_manager
                 .build_resign_resp(ErrorCode::GomokuRoomNotFound);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let gomokuResignResp =
-            Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-                client
+        let gomokuResignResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
                     .gomoku_resign(Cluster::request(GomokuRoomResignAsk {
                         player_id: playerId,
                         room_id: roomId,
@@ -85,7 +92,7 @@ impl GomokuPlayManager {
                     .build_resign_resp(ErrorCode::GomokuRoomNotFound)
             });
         self.player_service
-            .post_to_client(playerState, &gomokuResignResp);
+            .post_to_client(playerState, &gomokuResignResponse);
     }
 
     pub async fn handle_draw_offer(&self, playerActor: &mut PlayerActor) {
@@ -93,18 +100,19 @@ impl GomokuPlayManager {
             return;
         };
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self
+            let errorResponse = self
                 .gomoku_proto_manager
                 .build_draw_offer_resp(ErrorCode::GomokuRoomNotFound);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let gomokuDrawOfferResp =
-            Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-                client
+        let gomokuDrawOfferResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
                     .gomoku_draw_offer(Cluster::request(GomokuRoomDrawOfferAsk {
                         player_id: playerId,
                         room_id: roomId,
@@ -118,34 +126,35 @@ impl GomokuPlayManager {
                     .build_draw_offer_resp(ErrorCode::GomokuRoomNotFound)
             });
         self.player_service
-            .post_to_client(playerState, &gomokuDrawOfferResp);
+            .post_to_client(playerState, &gomokuDrawOfferResponse);
     }
 
     pub async fn handle_draw_respond(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuDrawRespondReq: GomokuDrawRespondReq,
+        gomokuDrawRespondRequest: GomokuDrawRespondReq,
     ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self
+            let errorResponse = self
                 .gomoku_proto_manager
                 .build_draw_respond_resp(ErrorCode::GomokuRoomNotFound);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let gomokuDrawRespondResp =
-            Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-                client
+        let gomokuDrawRespondResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
                     .gomoku_draw_respond(Cluster::request(GomokuRoomDrawRespondAsk {
                         player_id: playerId,
                         room_id: roomId,
-                        request: Some(gomokuDrawRespondReq),
+                        request: Some(gomokuDrawRespondRequest),
                     }))
                     .await
             })
@@ -156,6 +165,6 @@ impl GomokuPlayManager {
                     .build_draw_respond_resp(ErrorCode::GomokuRoomNotFound)
             });
         self.player_service
-            .post_to_client(playerState, &gomokuDrawRespondResp);
+            .post_to_client(playerState, &gomokuDrawRespondResponse);
     }
 }

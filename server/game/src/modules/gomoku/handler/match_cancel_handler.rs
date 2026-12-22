@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuMatchCancelReq> for GomokuMatchCancelHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuMatchCancelReq: GomokuMatchCancelReq,
+        gomokuMatchCancelRequest: GomokuMatchCancelReq,
     ) {
         self.gomoku_service
-            .handle_match_cancel(playerActor, gomokuMatchCancelReq)
+            .handle_match_cancel(playerActor, gomokuMatchCancelRequest)
             .await;
     }
 }

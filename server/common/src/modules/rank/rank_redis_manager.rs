@@ -32,84 +32,98 @@ impl RankRedisManager {
         Self
     }
 
-    pub fn encode_rank_score(value: i64, epoch_millis: i64) -> f64 {
-        let clamped = epoch_millis.max(1);
-        let remaining = (Self::RANK_TIME_UPPER_BOUND_MILLIS - clamped).max(1);
-        let fraction = (remaining as f64) / (Self::RANK_TIME_UPPER_BOUND_MILLIS as f64);
-        (value as f64) + fraction
+    pub fn encode_rank_score(scoreValue: i64, epochMillis: i64) -> f64 {
+        let clampedMillis = epochMillis.max(1);
+        let remainingMillis = (Self::RANK_TIME_UPPER_BOUND_MILLIS - clampedMillis).max(1);
+        let fractionPart = (remainingMillis as f64) / (Self::RANK_TIME_UPPER_BOUND_MILLIS as f64);
+        (scoreValue as f64) + fractionPart
     }
 
     /// 更新指定榜单 ZSet；若整数分值未变化则保留原有首次达成次序（重登不改变排名）
     pub async fn update_rank_score(
         &self,
-        rank_key: &str,
-        player_id: i64,
-        value: i64,
+        rankRedisKey: &str,
+        playerId: i64,
+        scoreValue: i64,
     ) -> Result<()> {
-        let redis = RedisManager::global();
-        let member = player_id.to_string();
-        if let Some(existing) = redis.zscore(rank_key, &member).await? {
-            if (existing.floor() as i64) == value {
+        let redisManager = RedisManager::global();
+        let memberKey = playerId.to_string();
+        if let Some(existingScore) = redisManager.zscore(rankRedisKey, &memberKey).await? {
+            if (existingScore.floor() as i64) == scoreValue {
                 return Ok(());
             }
         }
-        let ts = redis.current_redis_time_millis().await?;
-        let encoded = Self::encode_rank_score(value, ts);
-        redis.zadd(rank_key, &member, encoded).await
+        let redisTimestampMillis = redisManager.current_redis_time_millis().await?;
+        let encodedScore = Self::encode_rank_score(scoreValue, redisTimestampMillis);
+        redisManager
+            .zadd(rankRedisKey, &memberKey, encodedScore)
+            .await
     }
 
-    pub async fn update_player_meta(&self, meta: &RankPlayerMeta) -> Result<()> {
-        let json = serde_json::to_string(meta)?;
+    pub async fn update_player_meta(&self, playerMeta: &RankPlayerMeta) -> Result<()> {
+        let serializedMeta = serde_json::to_string(playerMeta)?;
         RedisManager::global()
             .hset(
                 RedisKey::RankPlayerMetaHash.key(),
-                &meta.player_id.to_string(),
-                &json,
+                &playerMeta.player_id.to_string(),
+                &serializedMeta,
             )
             .await
     }
 
-    pub async fn get_top_rank(&self, rank_key: &str, limit: usize) -> Result<Vec<RankStanding>> {
-        let safe_limit = limit.max(1);
-        let raw = RedisManager::global()
-            .zrevrange_withscores(rank_key, 0, (safe_limit - 1) as isize)
+    pub async fn get_top_rank(
+        &self,
+        rankRedisKey: &str,
+        entryLimit: usize,
+    ) -> Result<Vec<RankStanding>> {
+        let safeLimit = entryLimit.max(1);
+        let rawEntries = RedisManager::global()
+            .zrevrange_withscores(rankRedisKey, 0, (safeLimit - 1) as isize)
             .await?;
-        let mut out = Vec::with_capacity(raw.len());
-        for (member, score) in raw {
-            if let Ok(pid) = member.parse::<i64>() {
-                out.push(RankStanding {
-                    player_id: pid,
-                    value: score.floor() as i64,
+        let mut rankStandings = Vec::with_capacity(rawEntries.len());
+        for (memberKey, encodedScore) in rawEntries {
+            if let Ok(playerId) = memberKey.parse::<i64>() {
+                rankStandings.push(RankStanding {
+                    player_id: playerId,
+                    value: encodedScore.floor() as i64,
                 });
             }
         }
-        Ok(out)
+        Ok(rankStandings)
     }
 
-    pub async fn get_player_rank(&self, rank_key: &str, player_id: i64) -> Result<i32> {
-        let rank_opt = RedisManager::global()
-            .zrevrank(rank_key, &player_id.to_string())
+    pub async fn get_player_rank(&self, rankRedisKey: &str, playerId: i64) -> Result<i32> {
+        let rankIndexOption = RedisManager::global()
+            .zrevrank(rankRedisKey, &playerId.to_string())
             .await?;
-        Ok(rank_opt.map(|idx| (idx + 1) as i32).unwrap_or(0))
+        Ok(rankIndexOption
+            .map(|rankIndex| (rankIndex + 1) as i32)
+            .unwrap_or(0))
     }
 
-    pub async fn get_rank_metas(&self, player_ids: &[i64]) -> Result<HashMap<i64, RankPlayerMeta>> {
-        if player_ids.is_empty() {
+    pub async fn get_rank_metas(
+        &self,
+        playerIds: &[i64],
+    ) -> Result<HashMap<i64, RankPlayerMeta>> {
+        if playerIds.is_empty() {
             return Ok(HashMap::new());
         }
-        let fields: Vec<String> = player_ids.iter().map(|id| id.to_string()).collect();
-        let values = RedisManager::global()
-            .hmget(RedisKey::RankPlayerMetaHash.key(), &fields)
+        let fieldKeys: Vec<String> = playerIds
+            .iter()
+            .map(|playerId| playerId.to_string())
+            .collect();
+        let metaValues = RedisManager::global()
+            .hmget(RedisKey::RankPlayerMetaHash.key(), &fieldKeys)
             .await?;
-        let mut map = HashMap::new();
-        for (pid, val_opt) in player_ids.iter().zip(values.into_iter()) {
-            if let Some(json) = val_opt {
-                if let Ok(meta) = serde_json::from_str::<RankPlayerMeta>(&json) {
-                    map.insert(*pid, meta);
+        let mut playerMetaMap = HashMap::new();
+        for (playerId, metaJsonOption) in playerIds.iter().zip(metaValues.into_iter()) {
+            if let Some(metaJson) = metaJsonOption {
+                if let Ok(playerMeta) = serde_json::from_str::<RankPlayerMeta>(&metaJson) {
+                    playerMetaMap.insert(*playerId, playerMeta);
                 }
             }
         }
-        Ok(map)
+        Ok(playerMetaMap)
     }
 }
 

@@ -17,9 +17,13 @@ pub struct ChatSendHandler {
 
 #[async_trait]
 impl PlayerRequestHandler<ChatSendReq> for ChatSendHandler {
-    async fn handle_request(&self, playerActor: &mut PlayerActor, chatSendReq: ChatSendReq) {
+    async fn handle_request(
+        &self,
+        playerActor: &mut PlayerActor,
+        chatSendRequest: ChatSendReq,
+    ) {
         self.chat_service
-            .handle_chat_send(playerActor, chatSendReq)
+            .handle_chat_send(playerActor, chatSendRequest)
             .await;
     }
 }

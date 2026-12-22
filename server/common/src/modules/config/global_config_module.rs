@@ -70,33 +70,46 @@ impl ConfigModule for GlobalConfigModule {
         "GlobalConfigModule"
     }
 
-    fn validate(&self, tables: &cfg::Tables) -> Result<()> {
-        let g = &tables.TbGlobalConfig.data;
-        ensure!(g.boardSize >= 5 && g.boardSize <= 19, "非法棋盘尺寸: {}", g.boardSize);
-        ensure!(g.matchEntryFee >= 0, "入场费不能为负");
-        ensure!(g.replayRetentionHours > 0, "回放保留时长必须 > 0");
-        ensure!(g.chatHistoryLimit > 0, "聊天记录上限必须 > 0");
-        ensure!(g.chatMaxContentLen > 0, "聊天单条最大长度必须 > 0");
+    fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
+        let globalConfigData = &configTables.TbGlobalConfig.data;
+        ensure!(
+            globalConfigData.boardSize >= 5 && globalConfigData.boardSize <= 19,
+            "非法棋盘尺寸: {}",
+            globalConfigData.boardSize
+        );
+        ensure!(globalConfigData.matchEntryFee >= 0, "入场费不能为负");
+        ensure!(
+            globalConfigData.replayRetentionHours > 0,
+            "回放保留时长必须 > 0"
+        );
+        ensure!(
+            globalConfigData.chatHistoryLimit > 0,
+            "聊天记录上限必须 > 0"
+        );
+        ensure!(
+            globalConfigData.chatMaxContentLen > 0,
+            "聊天单条最大长度必须 > 0"
+        );
         Ok(())
     }
 
-    fn apply(&self, tables: &Arc<cfg::Tables>) {
-        let g = &tables.TbGlobalConfig.data;
+    fn apply(&self, configTables: &Arc<cfg::Tables>) {
+        let globalConfigData = &configTables.TbGlobalConfig.data;
         self.snapshot.store(Arc::new(GlobalConfigSnapshot {
-            init_beans: g.initBeans,
-            init_score: g.initScore,
-            match_entry_fee: g.matchEntryFee,
-            win_reward_beans: g.winRewardBeans,
-            draw_refund_beans: g.drawRefundBeans,
-            score_win_delta: g.scoreWinDelta,
-            score_lose_delta: g.scoreLoseDelta,
-            score_draw_delta: g.scoreDrawDelta,
-            board_size: g.boardSize,
-            replay_retention_hours: g.replayRetentionHours,
-            chat_history_limit: g.chatHistoryLimit,
-            chat_max_content_len: g.chatMaxContentLen,
-            default_sector_id: g.defaultSectorId,
-            default_sector_name: g.defaultSectorName.clone(),
+            init_beans: globalConfigData.initBeans,
+            init_score: globalConfigData.initScore,
+            match_entry_fee: globalConfigData.matchEntryFee,
+            win_reward_beans: globalConfigData.winRewardBeans,
+            draw_refund_beans: globalConfigData.drawRefundBeans,
+            score_win_delta: globalConfigData.scoreWinDelta,
+            score_lose_delta: globalConfigData.scoreLoseDelta,
+            score_draw_delta: globalConfigData.scoreDrawDelta,
+            board_size: globalConfigData.boardSize,
+            replay_retention_hours: globalConfigData.replayRetentionHours,
+            chat_history_limit: globalConfigData.chatHistoryLimit,
+            chat_max_content_len: globalConfigData.chatMaxContentLen,
+            default_sector_id: globalConfigData.defaultSectorId,
+            default_sector_name: globalConfigData.defaultSectorName.clone(),
         }));
     }
 }

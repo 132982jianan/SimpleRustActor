@@ -29,18 +29,22 @@ pub struct GomokuRoomActorState {
 }
 
 impl GomokuRoomActorState {
-    pub fn find_seat(&self, player_id: i64) -> Option<&RoomSeat> {
-        self.seats.iter().find(|s| s.brief.player_id == player_id)
+    pub fn find_seat(&self, playerId: i64) -> Option<&RoomSeat> {
+        self.seats
+            .iter()
+            .find(|roomSeat| roomSeat.brief.player_id == playerId)
     }
 
-    pub fn find_seat_mut(&mut self, player_id: i64) -> Option<&mut RoomSeat> {
+    pub fn find_seat_mut(&mut self, playerId: i64) -> Option<&mut RoomSeat> {
         self.seats
             .iter_mut()
-            .find(|s| s.brief.player_id == player_id)
+            .find(|roomSeat| roomSeat.brief.player_id == playerId)
     }
 
-    pub fn find_opponent(&self, player_id: i64) -> Option<&RoomSeat> {
-        self.seats.iter().find(|s| s.brief.player_id != player_id)
+    pub fn find_opponent(&self, playerId: i64) -> Option<&RoomSeat> {
+        self.seats
+            .iter()
+            .find(|roomSeat| roomSeat.brief.player_id != playerId)
     }
 
     pub fn build_snapshot(&self) -> GomokuRoomSnapshotPush {
@@ -49,10 +53,10 @@ impl GomokuRoomActorState {
             players: self
                 .seats
                 .iter()
-                .map(|s| GomokuRoomPlayerInfo {
-                    brief: Some(s.brief.clone()),
-                    color: s.color as i32,
-                    online: s.online,
+                .map(|roomSeat| GomokuRoomPlayerInfo {
+                    brief: Some(roomSeat.brief.clone()),
+                    color: roomSeat.color as i32,
+                    online: roomSeat.online,
                 })
                 .collect(),
             board: self.board.cells().to_vec(),

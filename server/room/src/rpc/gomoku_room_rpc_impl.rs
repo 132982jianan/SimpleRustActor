@@ -27,147 +27,147 @@ pub struct GomokuRoomRpcImpl {
 impl GomokuRoomRpcService for GomokuRoomRpcImpl {
     async fn create_gomoku_room(
         &self,
-        request: Request<GomokuRoomCreateAsk>,
+        grpcRequest: Request<GomokuRoomCreateAsk>,
     ) -> Result<Response<GomokuRoomCreateAnswer>, Status> {
-        let ans = self
+        let createRoomAnswer = self
             .gomoku_room_service
-            .create_room(request.into_inner())
+            .call_gomoku_room_actor_create(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomCreateAnswer {
                 ok: false,
                 message: "房间已存在或正在停服".to_string(),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(createRoomAnswer))
     }
 
     async fn player_reconnect(
         &self,
-        request: Request<GomokuRoomPlayerReconnectAsk>,
+        grpcRequest: Request<GomokuRoomPlayerReconnectAsk>,
     ) -> Result<Response<GomokuRoomPlayerReconnectAnswer>, Status> {
-        let ans = self
+        let reconnectAnswer = self
             .gomoku_room_service
-            .player_reconnect(request.into_inner())
+            .call_gomoku_room_actor_player_reconnect(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomPlayerReconnectAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(reconnectAnswer))
     }
 
     async fn player_offline(
         &self,
-        request: Request<GomokuRoomPlayerOfflineAsk>,
+        grpcRequest: Request<GomokuRoomPlayerOfflineAsk>,
     ) -> Result<Response<GomokuRoomPlayerOfflineAnswer>, Status> {
-        let ans = self
+        let offlineAnswer = self
             .gomoku_room_service
-            .player_offline(request.into_inner())
+            .call_gomoku_room_actor_player_offline(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomPlayerOfflineAnswer {
                 ok: false,
                 code: ErrorCode::GomokuRoomNotFound as i32,
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(offlineAnswer))
     }
 
     async fn gomoku_move(
         &self,
-        request: Request<GomokuRoomMoveAsk>,
+        grpcRequest: Request<GomokuRoomMoveAsk>,
     ) -> Result<Response<GomokuRoomMoveAnswer>, Status> {
-        let ans = self
+        let moveAnswer = self
             .gomoku_room_service
-            .gomoku_move(request.into_inner())
+            .call_gomoku_room_actor_move(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomMoveAnswer {
                 response: Some(GomokuMoveResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(moveAnswer))
     }
 
     async fn gomoku_resign(
         &self,
-        request: Request<GomokuRoomResignAsk>,
+        grpcRequest: Request<GomokuRoomResignAsk>,
     ) -> Result<Response<GomokuRoomResignAnswer>, Status> {
-        let ans = self
+        let resignAnswer = self
             .gomoku_room_service
-            .gomoku_resign(request.into_inner())
+            .call_gomoku_room_actor_resign(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomResignAnswer {
                 response: Some(GomokuResignResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(resignAnswer))
     }
 
     async fn gomoku_draw_offer(
         &self,
-        request: Request<GomokuRoomDrawOfferAsk>,
+        grpcRequest: Request<GomokuRoomDrawOfferAsk>,
     ) -> Result<Response<GomokuRoomDrawOfferAnswer>, Status> {
-        let ans = self
+        let drawOfferAnswer = self
             .gomoku_room_service
-            .gomoku_draw_offer(request.into_inner())
+            .call_gomoku_room_actor_draw_offer(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomDrawOfferAnswer {
                 response: Some(GomokuDrawOfferResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(drawOfferAnswer))
     }
 
     async fn gomoku_draw_respond(
         &self,
-        request: Request<GomokuRoomDrawRespondAsk>,
+        grpcRequest: Request<GomokuRoomDrawRespondAsk>,
     ) -> Result<Response<GomokuRoomDrawRespondAnswer>, Status> {
-        let ans = self
+        let drawRespondAnswer = self
             .gomoku_room_service
-            .gomoku_draw_respond(request.into_inner())
+            .call_gomoku_room_actor_draw_respond(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomDrawRespondAnswer {
                 response: Some(GomokuDrawRespondResp {
                     code: ErrorCode::GomokuRoomNotFound as i32,
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(drawRespondAnswer))
     }
 
     async fn gomoku_room_chat_history(
         &self,
-        request: Request<GomokuRoomChatHistoryAsk>,
+        grpcRequest: Request<GomokuRoomChatHistoryAsk>,
     ) -> Result<Response<GomokuRoomChatHistoryAnswer>, Status> {
-        let ask = request.into_inner();
-        let room_id = ask.room_id;
-        let ans = self
+        let chatHistoryAsk = grpcRequest.into_inner();
+        let roomId = chatHistoryAsk.room_id;
+        let chatHistoryAnswer = self
             .gomoku_room_service
-            .chat_history(ask)
+            .call_gomoku_room_actor_chat_history(chatHistoryAsk)
             .await
             .unwrap_or(GomokuRoomChatHistoryAnswer {
                 response: Some(ChatHistoryResp {
                     code: ErrorCode::ChatNotInRoom as i32,
                     channel: ChatChannel::ChatRoom as i32,
-                    target_id: room_id,
+                    target_id: roomId,
                     messages: Vec::new(),
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(chatHistoryAnswer))
     }
 
     async fn gomoku_room_chat_send(
         &self,
-        request: Request<GomokuRoomChatSendAsk>,
+        grpcRequest: Request<GomokuRoomChatSendAsk>,
     ) -> Result<Response<GomokuRoomChatSendAnswer>, Status> {
-        let ans = self
+        let chatSendAnswer = self
             .gomoku_room_service
-            .chat_send(request.into_inner())
+            .call_gomoku_room_actor_chat_send(grpcRequest.into_inner())
             .await
             .unwrap_or(GomokuRoomChatSendAnswer {
                 response: Some(ChatSendResp {
                     code: ErrorCode::ChatNotInRoom as i32,
                 }),
             });
-        Ok(Response::new(ans))
+        Ok(Response::new(chatSendAnswer))
     }
 }

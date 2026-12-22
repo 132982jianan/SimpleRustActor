@@ -15,20 +15,30 @@ impl GomokuMatchService {
         Self
     }
 
-    pub async fn join_match(
+    /// 调用 GomokuMatchActor 执行玩家加入五子棋快速匹配队列
+    pub async fn call_gomoku_match_actor_join(
         &self,
-        ask: CenterJoinGomokuMatchAsk,
+        centerJoinGomokuMatchAsk: CenterJoinGomokuMatchAsk,
     ) -> Option<CenterJoinGomokuMatchAnswer> {
-        ActorManager::global()
-            .call_proto::<GomokuMatchActorId, GomokuMatchActorState, _, _>(GomokuMatchActorId, ask)
-            .await
-    }
-
-    pub async fn cancel_match(&self, player_id: i64) -> Option<CenterCancelGomokuMatchAnswer> {
         ActorManager::global()
             .call_proto::<GomokuMatchActorId, GomokuMatchActorState, _, _>(
                 GomokuMatchActorId,
-                CenterCancelGomokuMatchAsk { player_id },
+                centerJoinGomokuMatchAsk,
+            )
+            .await
+    }
+
+    /// 调用 GomokuMatchActor 执行玩家取消五子棋匹配排队
+    pub async fn call_gomoku_match_actor_cancel(
+        &self,
+        playerId: i64,
+    ) -> Option<CenterCancelGomokuMatchAnswer> {
+        ActorManager::global()
+            .call_proto::<GomokuMatchActorId, GomokuMatchActorState, _, _>(
+                GomokuMatchActorId,
+                CenterCancelGomokuMatchAsk {
+                    player_id: playerId,
+                },
             )
             .await
     }

@@ -56,22 +56,22 @@ impl DbPlayer {
         }
     }
 
-    pub fn shop_purchased_count(&self, day: &str, shop_id: i32) -> i32 {
+    pub fn shop_purchased_count(&self, dayKey: &str, shopId: i32) -> i32 {
         self.shop_daily_purchased
-            .get(day)
-            .and_then(|m| m.get(&shop_id.to_string()))
+            .get(dayKey)
+            .and_then(|dailyCounts| dailyCounts.get(&shopId.to_string()))
             .copied()
             .unwrap_or(0)
     }
 
-    pub fn inc_shop_purchased(&mut self, day: &str, shop_id: i32) -> i32 {
-        let day_map = self
+    pub fn inc_shop_purchased(&mut self, dayKey: &str, shopId: i32) -> i32 {
+        let dailyCounts = self
             .shop_daily_purchased
-            .entry(day.to_string())
+            .entry(dayKey.to_string())
             .or_default();
-        let entry = day_map.entry(shop_id.to_string()).or_insert(0);
-        *entry += 1;
-        *entry
+        let countEntry = dailyCounts.entry(shopId.to_string()).or_insert(0);
+        *countEntry += 1;
+        *countEntry
     }
 }
 

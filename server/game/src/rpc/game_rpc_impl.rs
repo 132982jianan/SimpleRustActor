@@ -1,5 +1,5 @@
 use crate::modules::account::AccountService;
-use crate::modules::gomoku::manager::GomokuSettleManager;
+use crate::modules::gomoku::GomokuService;
 use crate::modules::player::PlayerService;
 use common::di::{Inject, Injectable};
 use common::proto::rpc::game_rpc_service_server::GameRpcService;
@@ -19,59 +19,60 @@ pub struct GameRpcImpl {
     // 玩家领域服务：受理 Room/Center 发来的下行推送、匹配成局与在线结算 RPC 请求
     #[inject]
     player_service: Inject<PlayerService>,
-    // 五子棋结算管理器：当目标玩家已离线时执行离线直写 MongoDB 与 Redis 结算兜底
+    // 五子棋领域服务：当目标玩家已离线时执行离线直写 MongoDB 与 Redis 结算兜底
     #[inject]
-    gomoku_settle_manager: Inject<GomokuSettleManager>,
+    gomoku_service: Inject<GomokuService>,
 }
 
 #[tonic::async_trait]
 impl GameRpcService for GameRpcImpl {
     async fn kick_account(
         &self,
-        request: Request<GameKickAccountAsk>,
+        grpcRequest: Request<GameKickAccountAsk>,
     ) -> Result<Response<GameKickAccountAnswer>, Status> {
-        let ans = self
+        let gameKickAccountAnswer = self
             .account_service
-            .kick_account(request.into_inner())
-            .await
-            .unwrap_or(GameKickAccountAnswer { ok: false });
-        Ok(Response::new(ans))
+            .call_account_actor_kick(grpcRequest.into_inner())
+            .await;
+        Ok(Response::new(gameKickAccountAnswer))
     }
 
     async fn push_to_player(
         &self,
-        request: Request<GamePushPlayerAsk>,
+        grpcRequest: Request<GamePushPlayerAsk>,
     ) -> Result<Response<GamePushPlayerAnswer>, Status> {
-        let ans = self
+        let gamePushPlayerAnswer = self
             .player_service
-            .push_to_player(request.into_inner())
-            .await
-            .unwrap_or(GamePushPlayerAnswer { ok: false });
-        Ok(Response::new(ans))
+            .call_player_actor_push(grpcRequest.into_inner())
+            .await;
+        Ok(Response::new(gamePushPlayerAnswer))
     }
 
     async fn notify_gomoku_match_success(
         &self,
-        request: Request<GameGomokuMatchSuccessAsk>,
+        grpcRequest: Request<GameGomokuMatchSuccessAsk>,
     ) -> Result<Response<GameGomokuMatchSuccessAnswer>, Status> {
-        let ans = self
+        let gameGomokuMatchSuccessAnswer = self
             .player_service
-            .notify_gomoku_match_success(request.into_inner())
-            .await
-            .unwrap_or(GameGomokuMatchSuccessAnswer { ok: false });
-        Ok(Response::new(ans))
+            .call_player_actor_gomoku_match_success(grpcRequest.into_inner())
+            .await;
+        Ok(Response::new(gameGomokuMatchSuccessAnswer))
     }
 
     async fn notify_gomoku_game_settle(
         &self,
-        request: Request<GameGomokuSettleAsk>,
+        grpcRequest: Request<GameGomokuSettleAsk>,
     ) -> Result<Response<GameGomokuSettleAnswer>, Status> {
-        let ask = request.into_inner();
+        let gameGomokuSettleAsk = grpcRequest.into_inner();
         // 在线玩家在 PlayerActor 串行结算；若已离线则直接更新 MongoDB 并刷新 Redis 排行榜
-        let ans = match self.player_service.notify_gomoku_game_settle(ask.clone()).await {
-            Some(online_ans) => online_ans,
-            None => self.gomoku_settle_manager.settle_offline(&ask).await,
+        let gameGomokuSettleAnswer = match self
+            .player_service
+            .call_player_actor_gomoku_game_settle(gameGomokuSettleAsk.clone())
+            .await
+        {
+            Some(onlineSettleAnswer) => onlineSettleAnswer,
+            None => self.gomoku_service.settle_offline(&gameGomokuSettleAsk).await,
         };
-        Ok(Response::new(ans))
+        Ok(Response::new(gameGomokuSettleAnswer))
     }
 }

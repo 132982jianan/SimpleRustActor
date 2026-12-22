@@ -23,9 +23,9 @@ impl<T: Send + Sync + 'static> Inject<T> {
     }
 
     /// 供单元测试手动注入 Mock 实例
-    pub fn with(inst: Arc<T>) -> Self {
+    pub fn with(instance: Arc<T>) -> Self {
         let cell = OnceLock::new();
-        let _ = cell.set(inst);
+        let _ = cell.set(instance);
         Self { slot: cell }
     }
 
@@ -55,17 +55,17 @@ impl<T: Send + Sync + 'static> Default for Inject<T> {
 impl<T: Send + Sync + 'static> Clone for Inject<T> {
     fn clone(&self) -> Self {
         let cell = OnceLock::new();
-        if let Some(v) = self.slot.get() {
-            let _ = cell.set(v.clone());
+        if let Some(instance) = self.slot.get() {
+            let _ = cell.set(instance.clone());
         }
         Self { slot: cell }
     }
 }
 
 impl<T: Send + Sync + 'static> std::fmt::Debug for Inject<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
-            f,
+            formatter,
             "Inject<{}>(injected={})",
             std::any::type_name::<T>(),
             self.is_injected()
@@ -91,10 +91,10 @@ impl<T: Send + Sync + 'static> InjectSlot for Inject<T> {
         if self.slot.get().is_some() {
             return Ok(());
         }
-        let dep = container
+        let dependency = container
             .resolve::<T>()
-            .map_err(|e| anyhow!("di: 注入 {owner}.{field} 失败: {e}"))?;
-        let _ = self.slot.set(dep);
+            .map_err(|error| anyhow!("di: 注入 {owner}.{field} 失败: {error}"))?;
+        let _ = self.slot.set(dependency);
         Ok(())
     }
 }
@@ -111,14 +111,14 @@ impl<T: Send + Sync + 'static> OptionalInject<T> {
         }
     }
 
-    pub fn with(inst: Arc<T>) -> Self {
+    pub fn with(instance: Arc<T>) -> Self {
         let cell = OnceLock::new();
-        let _ = cell.set(inst);
+        let _ = cell.set(instance);
         Self { slot: cell }
     }
 
     pub fn get(&self) -> Option<&T> {
-        self.slot.get().map(|v| v.as_ref())
+        self.slot.get().map(|instance| instance.as_ref())
     }
 
     pub fn arc(&self) -> Option<Arc<T>> {
@@ -137,8 +137,8 @@ impl<T: Send + Sync + 'static> InjectSlot for OptionalInject<T> {
         if self.slot.get().is_some() {
             return Ok(());
         }
-        if let Ok(dep) = container.resolve::<T>() {
-            let _ = self.slot.set(dep);
+        if let Ok(dependency) = container.resolve::<T>() {
+            let _ = self.slot.set(dependency);
         }
         Ok(())
     }

@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuReplayPlayReq> for GomokuReplayPlayHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuReplayPlayReq: GomokuReplayPlayReq,
+        gomokuReplayPlayRequest: GomokuReplayPlayReq,
     ) {
         self.gomoku_service
-            .handle_replay_play(playerActor, gomokuReplayPlayReq)
+            .handle_replay_play(playerActor, gomokuReplayPlayRequest)
             .await;
     }
 }

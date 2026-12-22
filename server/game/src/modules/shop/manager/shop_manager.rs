@@ -35,70 +35,78 @@ impl ShopManager {
             .post_to_client(playerState, &shopShelfPush);
     }
 
-    pub async fn handle_shop_list(&self, playerActor: &mut PlayerActor, _shopListReq: ShopListReq) {
+    pub async fn handle_shop_list(
+        &self,
+        playerActor: &mut PlayerActor,
+        _shopListRequest: ShopListReq,
+    ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
         let shopShelf = self.shop_proto_manager.build_shelf(playerState);
-        let shopListResp = self
+        let shopListResponse = self
             .shop_proto_manager
             .build_shop_list_resp(ErrorCode::ErrOk, shopShelf);
         self.player_service
-            .post_to_client(playerState, &shopListResp);
+            .post_to_client(playerState, &shopListResponse);
     }
 
-    pub async fn handle_shop_buy(&self, playerActor: &mut PlayerActor, shopBuyReq: ShopBuyReq) {
+    pub async fn handle_shop_buy(
+        &self,
+        playerActor: &mut PlayerActor,
+        shopBuyRequest: ShopBuyReq,
+    ) {
         let Some(playerState) = playerActor.state_mut() else {
             return;
         };
         let currentDay = GameClock::global().day_key();
 
-        let Some(shopConfig) = self.shop_config.get(shopBuyReq.shop_id) else {
+        let Some(shopConfig) = self.shop_config.get(shopBuyRequest.shop_id) else {
             let shopShelf = self.shop_proto_manager.build_shelf(playerState);
-            let shopBuyResp = self.shop_proto_manager.build_shop_buy_resp(
+            let shopBuyResponse = self.shop_proto_manager.build_shop_buy_resp(
                 ErrorCode::ShopOfferChanged,
                 shopShelf,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &shopBuyResp);
+                .post_to_client(playerState, &shopBuyResponse);
             return;
         };
 
         let purchasedCount = playerState
             .player
-            .shop_purchased_count(&currentDay, shopBuyReq.shop_id);
-        if shopBuyReq.day != currentDay
-            || shopBuyReq.purchased != purchasedCount
-            || shopBuyReq.price_fen != shopConfig.price_fen
-            || shopBuyReq.beans != shopConfig.beans
+            .shop_purchased_count(&currentDay, shopBuyRequest.shop_id);
+        if shopBuyRequest.day != currentDay
+            || shopBuyRequest.purchased != purchasedCount
+            || shopBuyRequest.price_fen != shopConfig.price_fen
+            || shopBuyRequest.beans != shopConfig.beans
         {
             let shopShelf = self.shop_proto_manager.build_shelf(playerState);
-            let shopBuyResp = self.shop_proto_manager.build_shop_buy_resp(
+            let shopBuyResponse = self.shop_proto_manager.build_shop_buy_resp(
                 ErrorCode::ShopOfferChanged,
                 shopShelf,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &shopBuyResp);
+                .post_to_client(playerState, &shopBuyResponse);
             return;
         }
 
         if purchasedCount >= shopConfig.daily_limit {
             let shopShelf = self.shop_proto_manager.build_shelf(playerState);
-            let shopBuyResp = self.shop_proto_manager.build_shop_buy_resp(
+            let shopBuyResponse = self.shop_proto_manager.build_shop_buy_resp(
                 ErrorCode::ShopDailyLimit,
                 shopShelf,
                 0,
             );
             self.player_service
-                .post_to_client(playerState, &shopBuyResp);
+                .post_to_client(playerState, &shopBuyResponse);
             return;
         }
 
         playerState
             .player
-            .inc_shop_purchased(&currentDay, shopBuyReq.shop_id);
+            .inc_shop_purchased(&currentDay, shopBuyRequest.shop_id);
         playerState.player.beans += shopConfig.beans;
         playerState.mark_dirty();
         PlayerManager::flush_player(playerState).await;
@@ -107,13 +115,13 @@ impl ShopManager {
             .await;
 
         let shopShelf = self.shop_proto_manager.build_shelf(playerState);
-        let shopBuyResp = self.shop_proto_manager.build_shop_buy_resp(
+        let shopBuyResponse = self.shop_proto_manager.build_shop_buy_resp(
             ErrorCode::ErrOk,
             shopShelf,
             shopConfig.beans,
         );
         self.player_service
-            .post_to_client(playerState, &shopBuyResp);
+            .post_to_client(playerState, &shopBuyResponse);
         self.player_service.post_player_info_sync(playerState);
     }
 }

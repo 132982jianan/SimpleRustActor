@@ -24,95 +24,105 @@ impl ChatManager {
     pub async fn handle_chat_history(
         &self,
         playerActor: &mut PlayerActor,
-        chatHistoryReq: ChatHistoryReq,
+        chatHistoryRequest: ChatHistoryReq,
     ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
-        if chatHistoryReq.channel != ChatChannel::ChatRoom as i32 {
-            let errorResp = self.chat_proto_manager.build_chat_history_error_resp(
+        if chatHistoryRequest.channel != ChatChannel::ChatRoom as i32 {
+            let errorResponse = self.chat_proto_manager.build_chat_history_error_resp(
                 ErrorCode::ErrInvalidParam,
-                chatHistoryReq.channel,
+                chatHistoryRequest.channel,
                 0,
             );
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self.chat_proto_manager.build_chat_history_error_resp(
+            let errorResponse = self.chat_proto_manager.build_chat_history_error_resp(
                 ErrorCode::ChatNotInRoom,
                 ChatChannel::ChatRoom as i32,
                 0,
             );
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
 
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let chatHistoryResp = Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-            client
-                .gomoku_room_chat_history(Cluster::request(GomokuRoomChatHistoryAsk {
-                    player_id: playerId,
-                    room_id: roomId,
-                }))
-                .await
-        })
-        .await
-        .and_then(|answer| answer.response)
-        .unwrap_or_else(|| {
-            self.chat_proto_manager.build_chat_history_error_resp(
-                ErrorCode::ChatNotInRoom,
-                ChatChannel::ChatRoom as i32,
-                roomId,
-            )
-        });
+        let chatHistoryResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
+                    .gomoku_room_chat_history(Cluster::request(GomokuRoomChatHistoryAsk {
+                        player_id: playerId,
+                        room_id: roomId,
+                    }))
+                    .await
+            })
+            .await
+            .and_then(|answer| answer.response)
+            .unwrap_or_else(|| {
+                self.chat_proto_manager.build_chat_history_error_resp(
+                    ErrorCode::ChatNotInRoom,
+                    ChatChannel::ChatRoom as i32,
+                    roomId,
+                )
+            });
 
         self.player_service
-            .post_to_client(playerState, &chatHistoryResp);
+            .post_to_client(playerState, &chatHistoryResponse);
     }
 
     /// 处理发送房间聊天消息请求（仅路由五子棋房间频道 ChatRoom）
-    pub async fn handle_chat_send(&self, playerActor: &mut PlayerActor, chatSendReq: ChatSendReq) {
+    pub async fn handle_chat_send(
+        &self,
+        playerActor: &mut PlayerActor,
+        chatSendRequest: ChatSendReq,
+    ) {
         let Some(playerState) = playerActor.state() else {
             return;
         };
-        if chatSendReq.channel != ChatChannel::ChatRoom as i32 {
-            let errorResp = self
+        if chatSendRequest.channel != ChatChannel::ChatRoom as i32 {
+            let errorResponse = self
                 .chat_proto_manager
                 .build_chat_send_resp(ErrorCode::ErrInvalidParam);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
         if playerState.room_id <= 0 || playerState.room_node_id <= 0 {
-            let errorResp = self
+            let errorResponse = self
                 .chat_proto_manager
                 .build_chat_send_resp(ErrorCode::ChatNotInRoom);
-            self.player_service.post_to_client(playerState, &errorResp);
+            self.player_service
+                .post_to_client(playerState, &errorResponse);
             return;
         }
 
         let playerId = playerState.player.player_id;
         let roomId = playerState.room_id;
         let roomNodeId = playerState.room_node_id;
-        let chatSendResp = Cluster::call_gomoku_room(roomNodeId, move |mut client| async move {
-            client
-                .gomoku_room_chat_send(Cluster::request(GomokuRoomChatSendAsk {
-                    player_id: playerId,
-                    room_id: roomId,
-                    request: Some(chatSendReq),
-                }))
-                .await
-        })
-        .await
-        .and_then(|answer| answer.response)
-        .unwrap_or_else(|| {
-            self.chat_proto_manager
-                .build_chat_send_resp(ErrorCode::ChatNotInRoom)
-        });
+        let chatSendResponse =
+            Cluster::call_gomoku_room(roomNodeId, move |mut roomClient| async move {
+                roomClient
+                    .gomoku_room_chat_send(Cluster::request(GomokuRoomChatSendAsk {
+                        player_id: playerId,
+                        room_id: roomId,
+                        request: Some(chatSendRequest),
+                    }))
+                    .await
+            })
+            .await
+            .and_then(|answer| answer.response)
+            .unwrap_or_else(|| {
+                self.chat_proto_manager
+                    .build_chat_send_resp(ErrorCode::ChatNotInRoom)
+            });
 
         self.player_service
-            .post_to_client(playerState, &chatSendResp);
+            .post_to_client(playerState, &chatSendResponse);
     }
 }

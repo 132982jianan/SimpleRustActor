@@ -25,8 +25,8 @@ pub struct DbGomokuReplay {
 }
 
 impl DbGomokuReplay {
-    pub fn involves_player(&self, player_id: i64) -> bool {
-        self.black_player_id == player_id || self.white_player_id == player_id
+    pub fn involves_player(&self, playerId: i64) -> bool {
+        self.black_player_id == playerId || self.white_player_id == playerId
     }
 
     pub fn to_summary(&self) -> GomokuReplaySummary {

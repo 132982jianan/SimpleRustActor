@@ -7,7 +7,7 @@ use tonic::transport::{Channel, Endpoint};
 use tracing::warn;
 
 struct CachedChannel {
-    addr: String,
+    address: String,
     start_instant: i64,
     channel: Channel,
 }
@@ -30,48 +30,50 @@ impl NodeSubscriber {
         &GLOBAL_SUBSCRIBER
     }
 
-    pub fn get_channel_for_node(&self, info: &NodeInfo) -> Option<Channel> {
-        let key = (info.kind, info.node_id);
-        let addr = info.rpc_addr();
-        if let Some(cached) = self.channels.get(&key) {
-            if cached.addr == addr && cached.start_instant == info.start_instant {
-                return Some(cached.channel.clone());
+    pub fn get_channel_for_node(&self, nodeInfo: &NodeInfo) -> Option<Channel> {
+        let nodeKey = (nodeInfo.kind, nodeInfo.node_id);
+        let rpcAddress = nodeInfo.rpc_addr();
+        if let Some(cachedChannel) = self.channels.get(&nodeKey) {
+            if cachedChannel.address == rpcAddress
+                && cachedChannel.start_instant == nodeInfo.start_instant
+            {
+                return Some(cachedChannel.channel.clone());
             }
         }
 
-        let endpoint = match Endpoint::from_shared(addr.clone()) {
-            Ok(ep) => ep
+        let grpcEndpoint = match Endpoint::from_shared(rpcAddress.clone()) {
+            Ok(endpoint) => endpoint
                 .connect_timeout(Duration::from_secs(3))
                 .timeout(Duration::from_secs(10))
                 .http2_keep_alive_interval(Duration::from_secs(30))
                 .keep_alive_timeout(Duration::from_secs(10))
                 .keep_alive_while_idle(true),
-            Err(err) => {
-                warn!("构造 gRPC Endpoint 失败 ({}): {:?}", addr, err);
+            Err(parseError) => {
+                warn!("构造 gRPC Endpoint 失败 ({}): {:?}", rpcAddress, parseError);
                 return None;
             }
         };
 
-        let channel = endpoint.connect_lazy();
+        let grpcChannel = grpcEndpoint.connect_lazy();
         self.channels.insert(
-            key,
+            nodeKey,
             CachedChannel {
-                addr,
-                start_instant: info.start_instant,
-                channel: channel.clone(),
+                address: rpcAddress,
+                start_instant: nodeInfo.start_instant,
+                channel: grpcChannel.clone(),
             },
         );
-        Some(channel)
+        Some(grpcChannel)
     }
 
-    pub fn get_channel(&self, kind: NodeKind, node_id: NodeId) -> Option<Channel> {
-        let info = NacosServiceDiscovery::global().get_node(kind, node_id)?;
-        self.get_channel_for_node(&info)
+    pub fn get_channel(&self, nodeKind: NodeKind, nodeId: NodeId) -> Option<Channel> {
+        let nodeInfo = NacosServiceDiscovery::global().get_node(nodeKind, nodeId)?;
+        self.get_channel_for_node(&nodeInfo)
     }
 
-    pub fn get_single_channel(&self, kind: NodeKind) -> Option<Channel> {
-        let info = NacosServiceDiscovery::global().choose_single(kind)?;
-        self.get_channel_for_node(&info)
+    pub fn get_single_channel(&self, nodeKind: NodeKind) -> Option<Channel> {
+        let nodeInfo = NacosServiceDiscovery::global().choose_single(nodeKind)?;
+        self.get_channel_for_node(&nodeInfo)
     }
 
     pub fn clear_all(&self) {

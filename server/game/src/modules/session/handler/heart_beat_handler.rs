@@ -17,9 +17,13 @@ pub struct HeartBeatHandler {
 
 #[async_trait]
 impl SessionRequestHandler<HeartBeatReq> for HeartBeatHandler {
-    async fn handle_request(&self, sessionActor: &mut SessionActor, heartBeatReq: HeartBeatReq) {
+    async fn handle_request(
+        &self,
+        sessionActor: &mut SessionActor,
+        heartBeatRequest: HeartBeatReq,
+    ) {
         self.session_service
-            .handle_heart_beat(sessionActor, heartBeatReq)
+            .handle_heart_beat(sessionActor, heartBeatRequest)
             .await;
     }
 }

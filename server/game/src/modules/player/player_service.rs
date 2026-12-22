@@ -1,12 +1,11 @@
-use crate::client_message::PlayerRequestRegistry;
-use crate::modules::player::actor::{PlayerActorId, PlayerActorState};
-use crate::modules::player::handler::PlayerLoginHandler;
+use crate::modules::player::actor::{PlayerActor, PlayerActorId, PlayerActorState};
+use crate::modules::player::manager::PlayerManager;
 use crate::modules::session::SessionService;
 use anyhow::Result;
 use async_trait::async_trait;
 use common::actor::ActorManager;
 use common::di::{Inject, Injectable};
-use common::proto::proto::{LogoutReason, MsgId, PlayerInfoPush};
+use common::proto::proto::{MsgId, PlayerInfoPush};
 use common::proto::rpc::{
     ActorAnswer, GameGomokuMatchSuccessAnswer, GameGomokuMatchSuccessAsk, GameGomokuSettleAnswer,
     GameGomokuSettleAsk, GamePushPlayerAnswer, GamePushPlayerAsk, PlayerCheckDayAsk,
@@ -19,19 +18,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /*
- 功能：Game 玩家领域的唯一对外服务入口，统一封装客户端下行发包与跨模块 Actor 投递。
+ 功能：Game 玩家领域的唯一对外服务入口，全部跨 Actor 调用使用清晰明确的 call/post PlayerActor 命名（对齐 SimpleKtActor PlayerService）。
  */
 #[derive(Default, Injectable)]
 pub struct PlayerService {
-    // 玩家请求注册表：启动时注册选服进入游戏协议处理器
-    #[inject]
-    request_registry: Inject<PlayerRequestRegistry>,
     // 会话领域服务：通过当前绑定的 sessionId 向客户端发送下行响应或推送
     #[inject]
     session_service: Inject<SessionService>,
-    // 角色登录协议处理器：注册至账号阶段请求分发中心
+    // 玩家核心管理器：执行角色建档加载、协议分发、跨天刷新、定时存盘与登出清理
     #[inject]
-    player_login_handler: Inject<PlayerLoginHandler>,
+    player_manager: Inject<PlayerManager>,
 }
 
 struct PlayerDayTimeListener;
@@ -42,119 +38,235 @@ impl GameTimeListener for PlayerDayTimeListener {
         "GamePlayerDayTimeListener"
     }
 
-    async fn on_game_time_changed(&self, _new_offset_millis: i64, _new_game_time_millis: i64) {
+    async fn on_game_time_changed(&self, _newOffsetMillis: i64, _newGameTimeMillis: i64) {
         ActorManager::global()
             .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerCheckDayAsk {});
     }
 }
 
 impl PlayerService {
-    /// 将业务响应或推送发送给玩家当前绑定的客户端连接（自动由消息类型推导 MsgId）
-    pub fn post_to_client<M: ClientMessage>(&self, player: &PlayerActorState, message: &M) {
-        self.session_service
-            .post_to_client(player.session_id, message);
+    /******************* 跨 Actor 投递与调用接口 *******************/
+
+    /// 调用 PlayerActor 执行玩家上线登录与自动重连初始化
+    pub async fn call_player_actor_login(
+        &self,
+        playerId: i64,
+        playerLoginAsk: PlayerLoginAsk,
+    ) -> ActorAnswer {
+        ActorManager::global()
+            .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
+                PlayerActorId(playerId),
+                playerLoginAsk,
+            )
+            .await
+            .unwrap_or(ActorAnswer { ok: false })
     }
 
-    /// 将已编码的跨节点消息按原协议号转发给客户端
-    pub fn post_bytes_to_client(&self, player: &PlayerActorState, msg_id: MsgId, body: Vec<u8>) {
-        self.session_service
-            .post_bytes_to_client(player.session_id, msg_id, body);
+    /// 调用 PlayerActor 执行玩家登出下线、退队退款与强制落盘
+    pub async fn call_player_actor_logout(
+        &self,
+        playerId: i64,
+        playerLogoutAsk: PlayerLogoutAsk,
+    ) -> ActorAnswer {
+        ActorManager::global()
+            .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
+                PlayerActorId(playerId),
+                playerLogoutAsk,
+            )
+            .await
+            .unwrap_or(ActorAnswer { ok: false })
+    }
+
+    /// 异步投递客户端上行消息至 PlayerActor
+    pub fn post_player_actor_client_msg(
+        &self,
+        playerId: i64,
+        playerClientMessageAsk: PlayerClientMsgAsk,
+    ) -> bool {
+        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
+            PlayerActorId(playerId),
+            playerClientMessageAsk,
+        );
+        true
+    }
+
+    /// 异步投递玩家心跳至 PlayerActor
+    pub fn post_player_actor_heartbeat(&self, playerId: i64) -> bool {
+        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
+            PlayerActorId(playerId),
+            PlayerHeartbeatAsk {},
+        );
+        true
+    }
+
+    /// 向指定在线 PlayerActor 投递下行客户端推送消息
+    pub async fn call_player_actor_push(
+        &self,
+        gamePushPlayerAsk: GamePushPlayerAsk,
+    ) -> GamePushPlayerAnswer {
+        let playerActorId = PlayerActorId(gamePushPlayerAsk.player_id);
+        ActorManager::global()
+            .call_proto::<PlayerActorId, PlayerActorState, _, _>(playerActorId, gamePushPlayerAsk)
+            .await
+            .unwrap_or(GamePushPlayerAnswer { ok: false })
+    }
+
+    /// 通知在线 PlayerActor 五子棋匹配成功并绑定房间
+    pub async fn call_player_actor_gomoku_match_success(
+        &self,
+        gameGomokuMatchSuccessAsk: GameGomokuMatchSuccessAsk,
+    ) -> GameGomokuMatchSuccessAnswer {
+        let playerActorId = PlayerActorId(gameGomokuMatchSuccessAsk.player_id);
+        ActorManager::global()
+            .call_proto::<PlayerActorId, PlayerActorState, _, _>(
+                playerActorId,
+                gameGomokuMatchSuccessAsk,
+            )
+            .await
+            .unwrap_or(GameGomokuMatchSuccessAnswer { ok: false })
+    }
+
+    /// 尝试调用在线 PlayerActor 执行五子棋对局终局结算（不在线时返回 None 交由离线兜底）
+    pub async fn call_player_actor_gomoku_game_settle(
+        &self,
+        gameGomokuSettleAsk: GameGomokuSettleAsk,
+    ) -> Option<GameGomokuSettleAnswer> {
+        let playerActorId = PlayerActorId(gameGomokuSettleAsk.player_id);
+        ActorManager::global()
+            .call_proto::<PlayerActorId, PlayerActorState, _, _>(
+                playerActorId,
+                gameGomokuSettleAsk,
+            )
+            .await
+    }
+
+    /// 广播唤醒本节点全部在线 PlayerActor 检查业务日变化
+    pub fn post_all_player_actor_check_day(&self) {
+        ActorManager::global()
+            .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerCheckDayAsk {});
+    }
+
+    /// 广播唤醒本节点全部在线 PlayerActor 执行脏数据定时落盘
+    pub fn post_all_player_actor_save_profile(&self) {
+        ActorManager::global()
+            .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerSaveProfileAsk {});
+    }
+
+    /******************* 下行发包辅助接口 *******************/
+
+    /// 将业务响应或推送经由 SessionActor 发送给玩家当前绑定的客户端连接（自动由消息类型推导 MsgId）
+    pub fn post_to_client<M: ClientMessage>(&self, playerState: &PlayerActorState, message: &M) {
+        self.session_service.post_session_actor_client_message(
+            playerState.session_id,
+            playerState.player.account_id.clone(),
+            playerState.player.player_id,
+            message,
+        );
+    }
+
+    /// 将已编码的跨节点消息按原协议号经由 SessionActor 转发给客户端
+    pub fn post_bytes_to_client(
+        &self,
+        playerState: &PlayerActorState,
+        messageId: MsgId,
+        bodyBytes: Vec<u8>,
+    ) {
+        self.session_service.post_session_actor_client_bytes(
+            playerState.session_id,
+            playerState.player.account_id.clone(),
+            playerState.player.player_id,
+            messageId,
+            bodyBytes,
+        );
     }
 
     /// 向当前客户端推送最新的玩家资料与资产（MsgPlayerInfoPush）
-    pub fn post_player_info_sync(&self, player: &PlayerActorState) {
+    pub fn post_player_info_sync(&self, playerState: &PlayerActorState) {
         self.post_to_client(
-            player,
+            playerState,
             &PlayerInfoPush {
-                player: Some(player.player.to_brief(true)),
+                player: Some(playerState.player.to_brief(true)),
             },
         );
     }
 
-    pub async fn login_player(
+    /******************* PlayerActor 邮箱内处理入口 *******************/
+
+    /// 在 PlayerActor 邮箱内执行角色加载/建档、事件同步与未结束五子棋房间自动重连
+    pub async fn handle_login(
         &self,
-        player_id: i64,
-        account_id: String,
-        login_name: String,
-        session_id: i64,
-        sector_id: i32,
-    ) -> bool {
-        ActorManager::global()
-            .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
-                PlayerActorId(player_id),
-                PlayerLoginAsk {
-                    account_id,
-                    login_name,
-                    session_id,
-                    sector_id,
-                },
-            )
-            .await
-            .map(|a| a.ok)
-            .unwrap_or(false)
-    }
-
-    pub async fn logout_player(
-        &self,
-        player_id: i64,
-        session_id: i64,
-        reason: LogoutReason,
-    ) -> bool {
-        ActorManager::global()
-            .call_proto::<PlayerActorId, PlayerActorState, _, ActorAnswer>(
-                PlayerActorId(player_id),
-                PlayerLogoutAsk {
-                    session_id,
-                    reason: reason as i32,
-                },
-            )
-            .await
-            .map(|a| a.ok)
-            .unwrap_or(false)
-    }
-
-    pub fn post_client_msg(&self, player_id: i64, session_id: i64, msg_id: i32, body: Vec<u8>) {
-        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
-            PlayerActorId(player_id),
-            PlayerClientMsgAsk {
-                session_id,
-                msg_id,
-                body,
-            },
-        );
-    }
-
-    pub fn post_heartbeat(&self, player_id: i64) {
-        ActorManager::global().post_proto::<PlayerActorId, PlayerActorState, _>(
-            PlayerActorId(player_id),
-            PlayerHeartbeatAsk {},
-        );
-    }
-
-    pub async fn push_to_player(&self, ask: GamePushPlayerAsk) -> Option<GamePushPlayerAnswer> {
-        let id = PlayerActorId(ask.player_id);
-        ActorManager::global()
-            .call_proto::<PlayerActorId, PlayerActorState, _, _>(id, ask)
+        playerActor: &mut PlayerActor,
+        playerLoginAsk: PlayerLoginAsk,
+        spawning: bool,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_login(playerActor, playerLoginAsk, spawning)
             .await
     }
 
-    pub async fn notify_gomoku_match_success(
+    /// 在 PlayerActor 邮箱内分发客户端上行业务请求
+    pub async fn handle_client_msg(
         &self,
-        ask: GameGomokuMatchSuccessAsk,
-    ) -> Option<GameGomokuMatchSuccessAnswer> {
-        let id = PlayerActorId(ask.player_id);
-        ActorManager::global()
-            .call_proto::<PlayerActorId, PlayerActorState, _, _>(id, ask)
+        playerActor: &mut PlayerActor,
+        playerClientMessageAsk: PlayerClientMsgAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_client_msg(playerActor, playerClientMessageAsk)
             .await
     }
 
-    pub async fn notify_gomoku_game_settle(
+    /// 在 PlayerActor 邮箱内转发 Center/Room 下行客户端推送消息
+    pub async fn handle_push(
         &self,
-        ask: GameGomokuSettleAsk,
-    ) -> Option<GameGomokuSettleAnswer> {
-        let id = PlayerActorId(ask.player_id);
-        ActorManager::global()
-            .call_proto::<PlayerActorId, PlayerActorState, _, _>(id, ask)
+        playerActor: &mut PlayerActor,
+        gamePushPlayerAsk: GamePushPlayerAsk,
+    ) -> Result<GamePushPlayerAnswer, String> {
+        self.player_manager
+            .handle_push(playerActor, gamePushPlayerAsk)
+            .await
+    }
+
+    /// 在 PlayerActor 邮箱内处理客户端心跳并驱动跨天检测
+    pub async fn handle_heartbeat(
+        &self,
+        playerActor: &mut PlayerActor,
+        playerHeartbeatAsk: PlayerHeartbeatAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_heartbeat(playerActor, playerHeartbeatAsk)
+            .await
+    }
+
+    /// 在 PlayerActor 邮箱内检查业务日期变化并刷新商城货架
+    pub async fn handle_check_day(
+        &self,
+        playerActor: &mut PlayerActor,
+        playerCheckDayAsk: PlayerCheckDayAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_check_day(playerActor, playerCheckDayAsk)
+            .await
+    }
+
+    /// 在 PlayerActor 邮箱内执行脏标记定时存盘
+    pub async fn handle_save_profile(
+        &self,
+        playerActor: &mut PlayerActor,
+        playerSaveProfileAsk: PlayerSaveProfileAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_save_profile(playerActor, playerSaveProfileAsk)
+            .await
+    }
+
+    /// 在 PlayerActor 邮箱内执行玩家登出、退队退款、离线通知与强制落盘
+    pub async fn handle_logout(
+        &self,
+        playerActor: &mut PlayerActor,
+        playerLogoutAsk: PlayerLogoutAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.player_manager
+            .handle_logout(playerActor, playerLogoutAsk)
             .await
     }
 }
@@ -169,19 +281,13 @@ impl Service for PlayerService {
         ServiceOrder::Core
     }
 
-    async fn on_init(&self) -> Result<()> {
-        self.request_registry
-            .register_account(self.player_login_handler.arc());
-        Ok(())
-    }
-
     async fn on_after_init(&self) -> Result<()> {
         GameClock::global().register_listener(Arc::new(PlayerDayTimeListener));
         tokio::spawn(async {
-            let mut interval = tokio::time::interval(Duration::from_secs(300));
-            interval.tick().await;
+            let mut saveInterval = tokio::time::interval(Duration::from_secs(300));
+            saveInterval.tick().await;
             loop {
-                interval.tick().await;
+                saveInterval.tick().await;
                 ActorManager::global()
                     .broadcast_proto::<PlayerActorId, PlayerActorState, _>(PlayerSaveProfileAsk {});
             }

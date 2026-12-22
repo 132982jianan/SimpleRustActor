@@ -62,26 +62,33 @@ impl ConfigModule for RoomConfigModule {
         "RoomConfigModule"
     }
 
-    fn validate(&self, tables: &cfg::Tables) -> Result<()> {
-        let g = &tables.TbGlobalConfig.data;
-        ensure!(g.boardSize >= 5 && g.boardSize <= 19, "棋盘边长非法: {}", g.boardSize);
-        ensure!(g.replayRetentionHours > 0, "回放保留小时数必须 > 0");
+    fn validate(&self, configTables: &cfg::Tables) -> Result<()> {
+        let globalConfigData = &configTables.TbGlobalConfig.data;
+        ensure!(
+            globalConfigData.boardSize >= 5 && globalConfigData.boardSize <= 19,
+            "棋盘边长非法: {}",
+            globalConfigData.boardSize
+        );
+        ensure!(
+            globalConfigData.replayRetentionHours > 0,
+            "回放保留小时数必须 > 0"
+        );
         Ok(())
     }
 
-    fn apply(&self, tables: &Arc<cfg::Tables>) {
-        let g = &tables.TbGlobalConfig.data;
+    fn apply(&self, configTables: &Arc<cfg::Tables>) {
+        let globalConfigData = &configTables.TbGlobalConfig.data;
         self.snapshot.store(Arc::new(RoomConfigSnapshot {
-            board_size: g.boardSize,
-            match_entry_fee: g.matchEntryFee,
-            win_reward_beans: g.winRewardBeans,
-            draw_refund_beans: g.drawRefundBeans,
-            score_win_delta: g.scoreWinDelta,
-            score_lose_delta: g.scoreLoseDelta,
-            score_draw_delta: g.scoreDrawDelta,
-            replay_retention_hours: g.replayRetentionHours,
-            chat_history_limit: g.chatHistoryLimit.max(1) as usize,
-            chat_max_content_len: g.chatMaxContentLen.max(1) as usize,
+            board_size: globalConfigData.boardSize,
+            match_entry_fee: globalConfigData.matchEntryFee,
+            win_reward_beans: globalConfigData.winRewardBeans,
+            draw_refund_beans: globalConfigData.drawRefundBeans,
+            score_win_delta: globalConfigData.scoreWinDelta,
+            score_lose_delta: globalConfigData.scoreLoseDelta,
+            score_draw_delta: globalConfigData.scoreDrawDelta,
+            replay_retention_hours: globalConfigData.replayRetentionHours,
+            chat_history_limit: globalConfigData.chatHistoryLimit.max(1) as usize,
+            chat_max_content_len: globalConfigData.chatMaxContentLen.max(1) as usize,
         }));
     }
 }

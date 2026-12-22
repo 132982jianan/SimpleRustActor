@@ -11,44 +11,50 @@ impl ServiceLifecycle {
         // 先完成全量 #[inject] 字段自动依赖注入与完整性校验
         container.inject_all()?;
 
-        let services = container.ordered_services();
-        info!("开始执行 ServiceLifecycle::init，共 {} 个服务", services.len());
-        for svc in services {
-            info!("  [init] {}", svc.name());
-            svc.on_init().await?;
+        let orderedServices = container.ordered_services();
+        info!(
+            "开始执行 ServiceLifecycle::init，共 {} 个服务",
+            orderedServices.len()
+        );
+        for service in orderedServices {
+            info!("  [init] {}", service.name());
+            service.on_init().await?;
         }
         Ok(())
     }
 
     pub async fn start(container: &Container) -> Result<()> {
-        let actor_manager = ActorManager::global();
-        let handlers = container.actor_handlers();
-        info!("开始注册 ActorHandler，共 {} 个处理器", handlers.len());
-        for handler in handlers {
-            info!("  [actor-handler] {}", handler.name());
-            handler.register_handlers(actor_manager);
+        let actorManager = ActorManager::global();
+        let actorHandlers = container.actor_handlers();
+        info!("开始注册 ActorHandler，共 {} 个处理器", actorHandlers.len());
+        for actorHandler in actorHandlers {
+            info!("  [actor-handler] {}", actorHandler.name());
+            actorHandler.register_handlers(actorManager);
         }
 
-        let services = container.ordered_services();
-        info!("开始执行 ServiceLifecycle::start，共 {} 个服务", services.len());
-        for svc in services {
-            info!("  [start] {}", svc.name());
-            svc.on_after_init().await?;
+        let orderedServices = container.ordered_services();
+        info!(
+            "开始执行 ServiceLifecycle::start，共 {} 个服务",
+            orderedServices.len()
+        );
+        for service in orderedServices {
+            info!("  [start] {}", service.name());
+            service.on_after_init().await?;
         }
         Ok(())
     }
 
     pub async fn shutdown(container: &Container) {
-        let mut services = container.ordered_services();
-        services.reverse();
+        let mut reversedServices = container.ordered_services();
+        reversedServices.reverse();
         info!(
             "开始逆序执行 ServiceLifecycle::shutdown，共 {} 个服务",
-            services.len()
+            reversedServices.len()
         );
-        for svc in services {
-            info!("  [shutdown] {}", svc.name());
-            if let Err(err) = svc.on_shutdown().await {
-                error!("服务 {} 停机回调异常: {:?}", svc.name(), err);
+        for service in reversedServices {
+            info!("  [shutdown] {}", service.name());
+            if let Err(shutdownError) = service.on_shutdown().await {
+                error!("服务 {} 停机回调异常: {:?}", service.name(), shutdownError);
             }
         }
     }

@@ -16,15 +16,20 @@ impl HttpRouteRegistry {
         }
     }
 
-    pub fn route(mut self, method: &str, path: &str, handler: MethodRouter) -> Self {
-        let key = (method.to_ascii_uppercase(), path.to_string());
+    pub fn route(
+        mut self,
+        httpMethod: &str,
+        routePath: &str,
+        routeHandler: MethodRouter,
+    ) -> Self {
+        let routeKey = (httpMethod.to_ascii_uppercase(), routePath.to_string());
         assert!(
-            self.seen.insert(key.clone()),
+            self.seen.insert(routeKey.clone()),
             "检测到重复注册 HTTP 路由: {} {}",
-            key.0,
-            key.1
+            routeKey.0,
+            routeKey.1
         );
-        self.router = self.router.route(path, handler);
+        self.router = self.router.route(routePath, routeHandler);
         self
     }
 

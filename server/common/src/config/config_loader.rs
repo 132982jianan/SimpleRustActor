@@ -14,62 +14,67 @@ const BUILTIN_REDIS_YML: &str = include_str!("../../resources/conf/redis.yml");
 pub struct ConfigLoader;
 
 impl ConfigLoader {
-    fn read_local_or_builtin(file_name: &str, builtin: &'static str) -> String {
-        for candidate in [
-            format!("../conf/{file_name}"),
-            format!("conf/{file_name}"),
+    fn read_local_or_builtin(fileName: &str, builtinContent: &'static str) -> String {
+        for candidatePath in [
+            format!("../conf/{fileName}"),
+            format!("conf/{fileName}"),
         ] {
-            if Path::new(&candidate).exists() {
-                if let Ok(content) = std::fs::read_to_string(&candidate) {
-                    info!("从本地配置文件加载 {}", candidate);
-                    return content;
+            if Path::new(&candidatePath).exists() {
+                if let Ok(fileContent) = std::fs::read_to_string(&candidatePath) {
+                    info!("从本地配置文件加载 {}", candidatePath);
+                    return fileContent;
                 }
             }
         }
-        builtin.to_string()
+        builtinContent.to_string()
     }
 
     pub fn load_nacos_config() -> Result<NacosConfig> {
-        let raw = Self::read_local_or_builtin("nacos.yml", BUILTIN_NACOS_YML);
-        let mut cfg: NacosConfig =
-            serde_yaml::from_str(&raw).context("解析 nacos.yml 失败")?;
-        if let Ok(v) = std::env::var("NACOS_HOST") {
-            if !v.trim().is_empty() {
-                cfg.host = v;
+        let rawYaml = Self::read_local_or_builtin("nacos.yml", BUILTIN_NACOS_YML);
+        let mut nacosConfig: NacosConfig =
+            serde_yaml::from_str(&rawYaml).context("解析 nacos.yml 失败")?;
+        if let Ok(hostValue) = std::env::var("NACOS_HOST") {
+            if !hostValue.trim().is_empty() {
+                nacosConfig.host = hostValue;
             }
         }
-        if let Ok(v) = std::env::var("NACOS_PORT") {
-            if let Ok(p) = v.trim().parse::<u16>() {
-                cfg.port = p;
+        if let Ok(portValue) = std::env::var("NACOS_PORT") {
+            if let Ok(parsedPort) = portValue.trim().parse::<u16>() {
+                nacosConfig.port = parsedPort;
             }
         }
-        Ok(cfg)
+        Ok(nacosConfig)
     }
 
     async fn load_yaml_with_nacos<T: DeserializeOwned>(
-        data_id: &str,
-        builtin: &'static str,
+        dataId: &str,
+        builtinContent: &'static str,
     ) -> Result<T> {
-        if let Some(content) = NacosClient::global().get_config(data_id).await {
-            if !content.trim().is_empty() {
-                match serde_yaml::from_str::<T>(&content) {
-                    Ok(parsed) => {
-                        info!("从 Nacos 配置中心加载 {}", data_id);
-                        return Ok(parsed);
+        if let Some(remoteContent) = NacosClient::global().get_config(dataId).await {
+            if !remoteContent.trim().is_empty() {
+                match serde_yaml::from_str::<T>(&remoteContent) {
+                    Ok(parsedConfig) => {
+                        info!("从 Nacos 配置中心加载 {}", dataId);
+                        return Ok(parsedConfig);
                     }
-                    Err(err) => {
-                        warn!("解析 Nacos 配置 {} 失败，回退本地兜底: {:?}", data_id, err);
+                    Err(parseError) => {
+                        warn!(
+                            "解析 Nacos 配置 {} 失败，回退本地兜底: {:?}",
+                            dataId, parseError
+                        );
                     }
                 }
             }
         }
 
-        let local_raw = Self::read_local_or_builtin(data_id, builtin);
-        let parsed: T =
-            serde_yaml::from_str(&local_raw).with_context(|| format!("解析 {data_id} 失败"))?;
+        let localYaml = Self::read_local_or_builtin(dataId, builtinContent);
+        let parsedConfig: T =
+            serde_yaml::from_str(&localYaml).with_context(|| format!("解析 {dataId} 失败"))?;
         // 首次启动时自动发布默认配置模板到 Nacos
-        NacosClient::global().publish_config(data_id, &local_raw).await;
-        Ok(parsed)
+        NacosClient::global()
+            .publish_config(dataId, &localYaml)
+            .await;
+        Ok(parsedConfig)
     }
 
     pub async fn load_net_config() -> Result<NetConfig> {
@@ -77,29 +82,29 @@ impl ConfigLoader {
     }
 
     pub async fn load_mongo_config() -> Result<MongoConfig> {
-        let mut cfg: MongoConfig =
+        let mut mongoConfig: MongoConfig =
             Self::load_yaml_with_nacos("mongo.yml", BUILTIN_MONGO_YML).await?;
-        if let Ok(v) = std::env::var("MONGO_URI") {
-            if !v.trim().is_empty() {
-                cfg.uri = v;
+        if let Ok(uriValue) = std::env::var("MONGO_URI") {
+            if !uriValue.trim().is_empty() {
+                mongoConfig.uri = uriValue;
             }
         }
-        Ok(cfg)
+        Ok(mongoConfig)
     }
 
     pub async fn load_redis_config() -> Result<RedisConfig> {
-        let mut cfg: RedisConfig =
+        let mut redisConfig: RedisConfig =
             Self::load_yaml_with_nacos("redis.yml", BUILTIN_REDIS_YML).await?;
-        if let Ok(v) = std::env::var("REDIS_HOST") {
-            if !v.trim().is_empty() {
-                cfg.host = v;
+        if let Ok(hostValue) = std::env::var("REDIS_HOST") {
+            if !hostValue.trim().is_empty() {
+                redisConfig.host = hostValue;
             }
         }
-        if let Ok(v) = std::env::var("REDIS_PORT") {
-            if let Ok(p) = v.trim().parse::<u16>() {
-                cfg.port = p;
+        if let Ok(portValue) = std::env::var("REDIS_PORT") {
+            if let Ok(parsedPort) = portValue.trim().parse::<u16>() {
+                redisConfig.port = parsedPort;
             }
         }
-        Ok(cfg)
+        Ok(redisConfig)
     }
 }

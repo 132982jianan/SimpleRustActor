@@ -18,50 +18,50 @@ pub struct NetConfig {
 }
 
 impl NetConfig {
-    pub fn build_node_info(&self, kind: NodeKind, node_id: NodeId) -> NodeInfo {
-        let idx = node_id.id() - 1;
-        let private_ip = std::env::var(&self.private_ip_env)
+    pub fn build_node_info(&self, nodeKind: NodeKind, nodeId: NodeId) -> NodeInfo {
+        let portIncrement = nodeId.id() - 1;
+        let privateIp = std::env::var(&self.private_ip_env)
             .ok()
-            .filter(|s| !s.trim().is_empty())
+            .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| "127.0.0.1".to_string());
-        let public_ip = std::env::var(&self.public_ip_env)
+        let publicIp = std::env::var(&self.public_ip_env)
             .ok()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| private_ip.clone());
-        let port_offset = std::env::var(&self.port_offset_env)
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| privateIp.clone());
+        let portOffset = std::env::var(&self.port_offset_env)
             .ok()
-            .and_then(|s| s.trim().parse::<i32>().ok())
+            .and_then(|value| value.trim().parse::<i32>().ok())
             .unwrap_or(0);
 
-        let (private_rpc_port, public_ws_port, public_http_port) = match kind {
+        let (privateRpcPort, publicWsPort, publicHttpPort) = match nodeKind {
             NodeKind::Portal => (
-                self.portal_rpc_base_port + idx,
+                self.portal_rpc_base_port + portIncrement,
                 0,
-                self.portal_http_base_port + idx,
+                self.portal_http_base_port + portIncrement,
             ),
             NodeKind::Game => (
-                self.game_rpc_base_port + idx,
-                self.game_ws_base_port + idx,
+                self.game_rpc_base_port + portIncrement,
+                self.game_ws_base_port + portIncrement,
                 0,
             ),
-            NodeKind::Center => (self.center_rpc_base_port + idx, 0, 0),
-            NodeKind::Room => (self.room_rpc_base_port + idx, 0, 0),
+            NodeKind::Center => (self.center_rpc_base_port + portIncrement, 0, 0),
+            NodeKind::Room => (self.room_rpc_base_port + portIncrement, 0, 0),
             NodeKind::Insight => (
-                self.insight_rpc_base_port + idx,
+                self.insight_rpc_base_port + portIncrement,
                 0,
-                self.insight_http_base_port + idx,
+                self.insight_http_base_port + portIncrement,
             ),
         };
 
         NodeInfo {
-            kind,
-            node_id,
-            private_ip,
-            private_rpc_port,
-            public_ip,
-            public_ws_port,
-            public_http_port,
-            port_offset,
+            kind: nodeKind,
+            node_id: nodeId,
+            private_ip: privateIp,
+            private_rpc_port: privateRpcPort,
+            public_ip: publicIp,
+            public_ws_port: publicWsPort,
+            public_http_port: publicHttpPort,
+            port_offset: portOffset,
             start_instant: NodeContext::start_instant(),
             process_name: NodeContext::process_name().to_string(),
         }

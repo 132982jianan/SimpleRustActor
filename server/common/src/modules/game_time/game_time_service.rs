@@ -16,8 +16,8 @@ impl GameTimeService {
         GameTimeOffsetManager::load_offset_from_redis().await
     }
 
-    pub fn apply_local_offset(&self, offset_millis: i64, force_reset: bool) -> Result<i64, String> {
-        GameClock::global().apply_offset(offset_millis, force_reset)
+    pub fn apply_local_offset(&self, offsetMillis: i64, forceReset: bool) -> Result<i64, String> {
+        GameClock::global().apply_offset(offsetMillis, forceReset)
     }
 }
 

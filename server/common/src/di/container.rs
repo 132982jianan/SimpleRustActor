@@ -43,75 +43,81 @@ impl Container {
         &GLOBAL_CONTAINER
     }
 
-    fn insert_bean<T: Send + Sync + 'static>(&self, inst: Arc<T>) {
-        let type_id = TypeId::of::<T>();
-        if self.type_map.contains_key(&type_id) {
+    fn insert_bean<T: Send + Sync + 'static>(&self, beanInstance: Arc<T>) {
+        let beanTypeId = TypeId::of::<T>();
+        if self.type_map.contains_key(&beanTypeId) {
             panic!("di: 重复注册单例 Bean: {}", std::any::type_name::<T>());
         }
-        self.type_map.insert(type_id, inst);
+        self.type_map.insert(beanTypeId, beanInstance);
     }
 
     /// 注册无需字段注入的基础单例（如 ConfigModule、纯配置快照等）
-    pub fn provide_raw<T: Send + Sync + 'static>(&self, inst: Arc<T>) -> &Self {
-        self.insert_bean(inst);
+    pub fn provide_raw<T: Send + Sync + 'static>(&self, beanInstance: Arc<T>) -> &Self {
+        self.insert_bean(beanInstance);
         self
     }
 
     /// 注册支持 `#[inject]` 自动字段注入的普通 Bean（Manager / Controller / RpcImpl 等）
-    pub fn provide<T: Injectable>(&self, inst: Arc<T>) -> &Self {
-        self.insert_bean(inst.clone());
+    pub fn provide<T: Injectable>(&self, beanInstance: Arc<T>) -> &Self {
+        self.insert_bean(beanInstance.clone());
         self.beans.write().unwrap().push(RegisteredBean {
             type_name: std::any::type_name::<T>(),
-            injectable: inst,
+            injectable: beanInstance,
         });
         self
     }
 
     /// 注册带三阶段生命周期且支持 `#[inject]` 自动字段注入的 Service Bean
-    pub fn provide_service<T: Service + Injectable>(&self, inst: Arc<T>) -> &Self {
-        self.insert_bean(inst.clone());
+    pub fn provide_service<T: Service + Injectable>(&self, serviceInstance: Arc<T>) -> &Self {
+        self.insert_bean(serviceInstance.clone());
         self.beans.write().unwrap().push(RegisteredBean {
             type_name: std::any::type_name::<T>(),
-            injectable: inst.clone(),
+            injectable: serviceInstance.clone(),
         });
-        self.services.write().unwrap().push(inst);
+        self.services.write().unwrap().push(serviceInstance);
         self
     }
 
     /// 注册无外部依赖的纯基础设施 Service Bean
-    pub fn provide_raw_service<T: Service>(&self, inst: Arc<T>) -> &Self {
-        self.insert_bean(inst.clone());
-        self.services.write().unwrap().push(inst);
+    pub fn provide_raw_service<T: Service>(&self, serviceInstance: Arc<T>) -> &Self {
+        self.insert_bean(serviceInstance.clone());
+        self.services.write().unwrap().push(serviceInstance);
         self
     }
 
     /// 注册支持 `#[inject]` 自动字段注入的 ActorHandler Bean
-    pub fn provide_actor_handler<T: ActorHandler + Injectable>(&self, inst: Arc<T>) -> &Self {
-        self.insert_bean(inst.clone());
+    pub fn provide_actor_handler<T: ActorHandler + Injectable>(
+        &self,
+        actorHandlerInstance: Arc<T>,
+    ) -> &Self {
+        self.insert_bean(actorHandlerInstance.clone());
         self.beans.write().unwrap().push(RegisteredBean {
             type_name: std::any::type_name::<T>(),
-            injectable: inst.clone(),
+            injectable: actorHandlerInstance.clone(),
         });
-        self.actor_handlers.write().unwrap().push(inst);
+        self.actor_handlers
+            .write()
+            .unwrap()
+            .push(actorHandlerInstance);
         self
     }
 
     /// 注册额外的非容器注册单例并立即对其执行字段注入（适用于 RequestHandler 等只读组件）
-    pub fn register_injectable<T: Injectable>(&self, inst: Arc<T>) -> &Self {
+    pub fn register_injectable<T: Injectable>(&self, injectableInstance: Arc<T>) -> &Self {
         self.beans.write().unwrap().push(RegisteredBean {
             type_name: std::any::type_name::<T>(),
-            injectable: inst,
+            injectable: injectableInstance,
         });
         self
     }
 
     /// 按类型解析已注册 Bean
     pub fn resolve<T: Send + Sync + 'static>(&self) -> Result<Arc<T>> {
-        let entry = self
+        let beanEntry = self
             .type_map
             .get(&TypeId::of::<T>())
             .ok_or_else(|| anyhow!("missing bean of type {}", std::any::type_name::<T>()))?;
-        entry
+        beanEntry
             .value()
             .clone()
             .downcast::<T>()
@@ -121,18 +127,27 @@ impl Container {
     /// 强获取已注册 Bean（未注册则 panic）
     pub fn must_get<T: Send + Sync + 'static>(&self) -> Arc<T> {
         self.resolve::<T>()
-            .unwrap_or_else(|e| panic!("di: {e}"))
+            .unwrap_or_else(|resolveError| panic!("di: {resolveError}"))
     }
 
     /// 扫描全部已注册 Bean 并一次性执行 `#[inject]` 自动依赖注入与完整性校验
     pub fn inject_all(&self) -> Result<()> {
-        let beans = self.beans.read().unwrap();
-        for bean in beans.iter() {
-            bean.injectable
+        let registeredBeans = self.beans.read().unwrap();
+        for registeredBean in registeredBeans.iter() {
+            registeredBean
+                .injectable
                 .inject(self)
-                .map_err(|e| anyhow!("Bean {} 依赖注入失败: {e}", bean.type_name))?;
+                .map_err(|injectError| {
+                    anyhow!(
+                        "Bean {} 依赖注入失败: {injectError}",
+                        registeredBean.type_name
+                    )
+                })?;
         }
-        info!("DI 容器全量自动依赖注入与装配校验通过，共装配 {} 个 Injectable Bean", beans.len());
+        info!(
+            "DI 容器全量自动依赖注入与装配校验通过，共装配 {} 个 Injectable Bean",
+            registeredBeans.len()
+        );
         Ok(())
     }
 
@@ -142,9 +157,9 @@ impl Container {
     }
 
     pub fn ordered_services(&self) -> Vec<Arc<dyn Service>> {
-        let mut list = self.services.read().unwrap().clone();
-        list.sort_by_key(|s| s.order());
-        list
+        let mut serviceList = self.services.read().unwrap().clone();
+        serviceList.sort_by_key(|service| service.order());
+        serviceList
     }
 
     pub fn actor_handlers(&self) -> Vec<Arc<dyn ActorHandler>> {

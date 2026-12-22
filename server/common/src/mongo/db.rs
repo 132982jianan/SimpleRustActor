@@ -24,7 +24,7 @@ impl Db {
 
     pub async fn start() -> Result<Arc<Self>> {
         let database = Mongo::global().database();
-        let db = Arc::new(Self {
+        let dbFacade = Arc::new(Self {
             db_global: DbCollection::new(database),
             db_account: DbCollection::new(database),
             db_player: DbCollection::new(database),
@@ -32,7 +32,7 @@ impl Db {
         });
 
         // 建立 GomokuReplay 复合查询索引与过期清理索引
-        let replay_col = db.db_gomoku_replay.raw();
+        let replayCollection = dbFacade.db_gomoku_replay.raw();
         let indexes = vec![
             IndexModel::builder()
                 .keys(doc! { "blackPlayerId": 1, "endedAt": -1 })
@@ -42,10 +42,10 @@ impl Db {
                 .build(),
             IndexModel::builder().keys(doc! { "expireAt": 1 }).build(),
         ];
-        replay_col.create_indexes(indexes).await?;
+        replayCollection.create_indexes(indexes).await?;
 
-        let _ = GLOBAL_DB.set(db.clone());
+        let _ = GLOBAL_DB.set(dbFacade.clone());
         info!("Db 集合与索引初始化完成");
-        Ok(db)
+        Ok(dbFacade)
     }
 }

@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuResignReq> for GomokuResignHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuResignReq: GomokuResignReq,
+        gomokuResignRequest: GomokuResignReq,
     ) {
         self.gomoku_service
-            .handle_resign(playerActor, gomokuResignReq)
+            .handle_resign(playerActor, gomokuResignRequest)
             .await;
     }
 }

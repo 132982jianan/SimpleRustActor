@@ -13,18 +13,23 @@ pub struct UpdateTimeController {
 }
 
 impl UpdateTimeController {
-    pub async fn handle(&self, req: UpdateGameTimeRequest) -> UpdateGameTimeResponse {
-        self.insight_time_service.update_game_time(req).await
+    pub async fn handle(
+        &self,
+        updateGameTimeRequest: UpdateGameTimeRequest,
+    ) -> UpdateGameTimeResponse {
+        self.insight_time_service
+            .update_game_time(updateGameTimeRequest)
+            .await
     }
 }
 
 pub async fn handle_update_time(
-    Json(req): Json<UpdateGameTimeRequest>,
+    Json(updateGameTimeRequest): Json<UpdateGameTimeRequest>,
 ) -> Json<UpdateGameTimeResponse> {
     Json(
         Container::global()
             .must_get::<UpdateTimeController>()
-            .handle(req)
+            .handle(updateGameTimeRequest)
             .await,
     )
 }

@@ -30,63 +30,69 @@ impl NacosClient {
 
     /// 等待 rnacos HTTP/gRPC 端口可达并初始化官方 nacos-sdk 客户端（每 5 秒重试）
     pub async fn init() -> Result<Arc<Self>> {
-        let cfg = ConfigLoader::load_nacos_config()?;
-        let http_target = format!("{}:{}", cfg.host, cfg.port);
-        let grpc_target = format!("{}:{}", cfg.host, cfg.grpc_port());
+        let nacosConfig = ConfigLoader::load_nacos_config()?;
+        let httpTargetAddress = format!("{}:{}", nacosConfig.host, nacosConfig.port);
+        let grpcTargetAddress = format!("{}:{}", nacosConfig.host, nacosConfig.grpc_port());
 
         loop {
-            let ok_http = tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&http_target))
-                .await
-                .map(|r| r.is_ok())
-                .unwrap_or(false);
-            let ok_grpc = tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&grpc_target))
-                .await
-                .map(|r| r.is_ok())
-                .unwrap_or(false);
-            if ok_http && ok_grpc {
+            let httpReachable = tokio::time::timeout(
+                Duration::from_secs(2),
+                TcpStream::connect(&httpTargetAddress),
+            )
+            .await
+            .map(|connectResult| connectResult.is_ok())
+            .unwrap_or(false);
+            let grpcReachable = tokio::time::timeout(
+                Duration::from_secs(2),
+                TcpStream::connect(&grpcTargetAddress),
+            )
+            .await
+            .map(|connectResult| connectResult.is_ok())
+            .unwrap_or(false);
+            if httpReachable && grpcReachable {
                 break;
             }
             warn!(
                 "等待 rnacos 可达 (http={} ok={}, grpc={} ok={})，5 秒后重试...",
-                http_target, ok_http, grpc_target, ok_grpc
+                httpTargetAddress, httpReachable, grpcTargetAddress, grpcReachable
             );
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
 
-        let ns = if cfg.namespace == "public" {
+        let namespaceValue = if nacosConfig.namespace == "public" {
             "".to_string()
         } else {
-            cfg.namespace.clone()
+            nacosConfig.namespace.clone()
         };
 
-        let props_naming = ClientProps::new()
-            .server_addr(cfg.server_addr())
-            .namespace(ns.clone())
+        let namingProperties = ClientProps::new()
+            .server_addr(nacosConfig.server_addr())
+            .namespace(namespaceValue.clone())
             .app_name(NodeContext::process_name().to_string());
-        let naming = NamingServiceBuilder::new(props_naming)
+        let namingService = NamingServiceBuilder::new(namingProperties)
             .build()
-            .map_err(|e| anyhow!("初始化 Nacos NamingService 失败: {e:?}"))?;
+            .map_err(|buildError| anyhow!("初始化 Nacos NamingService 失败: {buildError:?}"))?;
 
-        let props_config = ClientProps::new()
-            .server_addr(cfg.server_addr())
-            .namespace(ns)
+        let configProperties = ClientProps::new()
+            .server_addr(nacosConfig.server_addr())
+            .namespace(namespaceValue)
             .app_name(NodeContext::process_name().to_string());
-        let config_service = ConfigServiceBuilder::new(props_config)
+        let configService = ConfigServiceBuilder::new(configProperties)
             .build()
-            .map_err(|e| anyhow!("初始化 Nacos ConfigService 失败: {e:?}"))?;
+            .map_err(|buildError| anyhow!("初始化 Nacos ConfigService 失败: {buildError:?}"))?;
 
-        let client = Arc::new(Self {
-            config: cfg,
-            naming: Arc::new(naming),
-            config_service: Arc::new(config_service),
+        let nacosClient = Arc::new(Self {
+            config: nacosConfig,
+            naming: Arc::new(namingService),
+            config_service: Arc::new(configService),
         });
-        let _ = GLOBAL_NACOS.set(client.clone());
+        let _ = GLOBAL_NACOS.set(nacosClient.clone());
         info!(
             "NacosClient 初始化完成: server={}, group={}",
-            client.config.server_addr(),
-            client.config.group
+            nacosClient.config.server_addr(),
+            nacosClient.config.group
         );
-        Ok(client)
+        Ok(nacosClient)
     }
 
     pub fn group(&self) -> &str {
@@ -97,95 +103,98 @@ impl NacosClient {
         &self.naming
     }
 
-    pub async fn get_config(&self, data_id: &str) -> Option<String> {
+    pub async fn get_config(&self, dataId: &str) -> Option<String> {
         match self
             .config_service
-            .get_config(data_id.to_string(), self.config.group.clone())
+            .get_config(dataId.to_string(), self.config.group.clone())
             .await
         {
-            Ok(resp) => Some(resp.content().to_string()),
+            Ok(configResponse) => Some(configResponse.content().to_string()),
             Err(_) => None,
         }
     }
 
-    pub async fn publish_config(&self, data_id: &str, content: &str) {
-        if let Err(err) = self
+    pub async fn publish_config(&self, dataId: &str, content: &str) {
+        if let Err(publishError) = self
             .config_service
             .publish_config(
-                data_id.to_string(),
+                dataId.to_string(),
                 self.config.group.clone(),
                 content.to_string(),
                 Some("yaml".to_string()),
             )
             .await
         {
-            warn!("发布默认配置 {} 到 Nacos 失败（可忽略）: {:?}", data_id, err);
+            warn!(
+                "发布默认配置 {} 到 Nacos 失败（可忽略）: {:?}",
+                dataId, publishError
+            );
         }
     }
 
     fn current_service_instance(&self) -> ServiceInstance {
-        let info = NodeContext::self_node_info();
+        let nodeInfo = NodeContext::self_node_info();
         ServiceInstance {
-            ip: info.private_ip.clone(),
-            port: info.private_rpc_port,
+            ip: nodeInfo.private_ip.clone(),
+            port: nodeInfo.private_rpc_port,
             weight: 1.0,
             healthy: true,
             enabled: true,
             ephemeral: true,
             cluster_name: Some("DEFAULT".to_string()),
-            service_name: Some(info.kind.service_name().to_string()),
-            metadata: info.to_nacos_metadata(),
+            service_name: Some(nodeInfo.kind.service_name().to_string()),
+            metadata: nodeInfo.to_nacos_metadata(),
             ..Default::default()
         }
     }
 
     pub async fn register_current_node(&self) -> Result<()> {
-        let info = NodeContext::self_node_info();
-        let inst = self.current_service_instance();
+        let nodeInfo = NodeContext::self_node_info();
+        let serviceInstance = self.current_service_instance();
         self.naming
             .register_instance(
-                info.kind.service_name().to_string(),
+                nodeInfo.kind.service_name().to_string(),
                 Some(self.config.group.clone()),
-                inst,
+                serviceInstance,
             )
             .await
-            .map_err(|e| anyhow!("向 Nacos 注册节点失败: {e:?}"))?;
+            .map_err(|registerError| anyhow!("向 Nacos 注册节点失败: {registerError:?}"))?;
         info!(
             "已向 rnacos 注册当前节点: {} ({}:{})",
-            info.process_name, info.private_ip, info.private_rpc_port
+            nodeInfo.process_name, nodeInfo.private_ip, nodeInfo.private_rpc_port
         );
         Ok(())
     }
 
     pub async fn deregister_current_node(&self) {
-        let Some(info) = NodeContext::try_self_node_info() else {
+        let Some(nodeInfo) = NodeContext::try_self_node_info() else {
             return;
         };
-        let inst = self.current_service_instance();
-        if let Err(err) = self
+        let serviceInstance = self.current_service_instance();
+        if let Err(deregisterError) = self
             .naming
             .deregister_instance(
-                info.kind.service_name().to_string(),
+                nodeInfo.kind.service_name().to_string(),
                 Some(self.config.group.clone()),
-                inst,
+                serviceInstance,
             )
             .await
         {
-            warn!("摘除 rnacos 节点注册失败: {:?}", err);
+            warn!("摘除 rnacos 节点注册失败: {:?}", deregisterError);
         } else {
-            info!("已从 rnacos 摘除节点注册: {}", info.process_name);
+            info!("已从 rnacos 摘除节点注册: {}", nodeInfo.process_name);
         }
     }
 
-    pub async fn get_instances(&self, kind: NodeKind) -> Result<Vec<ServiceInstance>> {
+    pub async fn get_instances(&self, nodeKind: NodeKind) -> Result<Vec<ServiceInstance>> {
         self.naming
             .get_all_instances(
-                kind.service_name().to_string(),
+                nodeKind.service_name().to_string(),
                 Some(self.config.group.clone()),
                 vec![],
                 false,
             )
             .await
-            .map_err(|e| anyhow!("拉取 {:?} 实例列表失败: {e:?}", kind))
+            .map_err(|fetchError| anyhow!("拉取 {:?} 实例列表失败: {fetchError:?}", nodeKind))
     }
 }

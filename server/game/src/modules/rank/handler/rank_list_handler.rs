@@ -17,9 +17,13 @@ pub struct RankListHandler {
 
 #[async_trait]
 impl PlayerRequestHandler<RankListReq> for RankListHandler {
-    async fn handle_request(&self, playerActor: &mut PlayerActor, rankListReq: RankListReq) {
+    async fn handle_request(
+        &self,
+        playerActor: &mut PlayerActor,
+        rankListRequest: RankListReq,
+    ) {
         self.rank_service
-            .handle_rank_list(playerActor, rankListReq)
+            .handle_rank_list(playerActor, rankListRequest)
             .await;
     }
 }

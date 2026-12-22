@@ -30,9 +30,9 @@ struct RpcGateLayer {
 impl<S> Layer<S> for RpcGateLayer {
     type Service = RpcGateService<S>;
 
-    fn layer(&self, inner: S) -> Self::Service {
+    fn layer(&self, innerService: S) -> Self::Service {
         RpcGateService {
-            inner,
+            inner: innerService,
             ready: self.ready.clone(),
         }
     }
@@ -53,45 +53,52 @@ where
     type Error = S::Error;
     type Future = BoxFuture<'static, Result<Self::Response, Self::Error>>;
 
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
+    fn poll_ready(&mut self, pollContext: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(pollContext)
     }
 
-    fn call(&mut self, req: Request<BoxBody>) -> Self::Future {
-        let path = req.uri().path().to_string();
-        let is_bypass = path.starts_with("/grpc.health.v1.Health/")
-            || path.starts_with("/grpc.reflection.");
-        let ready = self.ready.load(Ordering::Acquire);
-        if !ready && !is_bypass {
-            let resp = Status::unavailable("节点尚未就绪（NOT_SERVING）").into_http();
-            return Box::pin(async move { Ok(resp) });
+    fn call(&mut self, httpRequest: Request<BoxBody>) -> Self::Future {
+        let requestPath = httpRequest.uri().path().to_string();
+        let isBypassPath = requestPath.starts_with("/grpc.health.v1.Health/")
+            || requestPath.starts_with("/grpc.reflection.");
+        let isReady = self.ready.load(Ordering::Acquire);
+        if !isReady && !isBypassPath {
+            let unavailableResponse =
+                Status::unavailable("节点尚未就绪（NOT_SERVING）").into_http();
+            return Box::pin(async move { Ok(unavailableResponse) });
         }
 
-        let source = req
+        let sourceOrigin = httpRequest
             .headers()
             .get("x-source-origin")
-            .and_then(|v| v.to_str().ok())
+            .and_then(|headerValue| headerValue.to_str().ok())
             .unwrap_or("unknown")
             .to_string();
-        let origin = format!("{}.rpc:{}", NodeContext::process_name(), path);
-        let mut inner = self.inner.clone();
-        let start = Instant::now();
+        let callOrigin = format!("{}.rpc:{}", NodeContext::process_name(), requestPath);
+        let mut innerService = self.inner.clone();
+        let startInstant = Instant::now();
 
-        Box::pin(scope_origin(origin, async move {
-            let res = inner.call(req).await;
-            let cost_ms = start.elapsed().as_millis();
-            if !is_bypass {
-                let status_str = match &res {
-                    Ok(r) => r
+        Box::pin(scope_origin(callOrigin, async move {
+            let responseResult = innerService.call(httpRequest).await;
+            let costMillis = startInstant.elapsed().as_millis();
+            if !isBypassPath {
+                let grpcStatusText = match &responseResult {
+                    Ok(httpResponse) => httpResponse
                         .headers()
                         .get("grpc-status")
-                        .and_then(|v| v.to_str().ok())
+                        .and_then(|headerValue| headerValue.to_str().ok())
                         .unwrap_or("0"),
                     Err(_) => "ERR",
                 };
-                MsgLog::rpc("IN", &path, &source, cost_ms, status_str);
+                MsgLog::rpc(
+                    "IN",
+                    &requestPath,
+                    &sourceOrigin,
+                    costMillis,
+                    grpcStatusText,
+                );
             }
-            res
+            responseResult
         }))
     }
 }
@@ -100,52 +107,53 @@ where
 pub struct RpcServer {
     ready: Arc<AtomicBool>,
     health_reporter: tonic_health::server::HealthReporter,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_sender: Option<oneshot::Sender<()>>,
     join_handle: Option<JoinHandle<()>>,
 }
 
 impl RpcServer {
-    pub async fn start(port: i32, extra_routes: Routes) -> Result<Self> {
-        let ready = Arc::new(AtomicBool::new(false));
-        let (mut health_reporter, health_service) = tonic_health::server::health_reporter();
-        health_reporter
+    pub async fn start(listenPort: i32, extraRoutes: Routes) -> Result<Self> {
+        let readyFlag = Arc::new(AtomicBool::new(false));
+        let (mut healthReporter, healthService) = tonic_health::server::health_reporter();
+        healthReporter
             .set_service_status("", tonic_health::ServingStatus::NotServing)
             .await;
 
-        let reflection_service = tonic_reflection::server::Builder::configure()
+        let reflectionService = tonic_reflection::server::Builder::configure()
             .register_encoded_file_descriptor_set(FILE_DESCRIPTOR_SET)
             .build_v1()?;
 
-        let daemon_service =
-            DaemonRpcServiceServer::new(DaemonRpcImpl::from_container(crate::di::Container::global()))
-                .max_decoding_message_size(MAX_GRPC_MSG_BYTES)
-                .max_encoding_message_size(MAX_GRPC_MSG_BYTES);
+        let daemonService = DaemonRpcServiceServer::new(DaemonRpcImpl::from_container(
+            crate::di::Container::global(),
+        ))
+        .max_decoding_message_size(MAX_GRPC_MSG_BYTES)
+        .max_encoding_message_size(MAX_GRPC_MSG_BYTES);
 
-        let routes = extra_routes
-            .add_service(daemon_service)
-            .add_service(health_service)
-            .add_service(reflection_service);
+        let allRoutes = extraRoutes
+            .add_service(daemonService)
+            .add_service(healthService)
+            .add_service(reflectionService);
 
-        let addr = SocketAddr::from(([0, 0, 0, 0], port as u16));
-        let (tx, rx) = oneshot::channel::<()>();
-        let gate_layer = RpcGateLayer {
-            ready: ready.clone(),
+        let socketAddress = SocketAddr::from(([0, 0, 0, 0], listenPort as u16));
+        let (shutdownSender, shutdownReceiver) = oneshot::channel::<()>();
+        let gateLayer = RpcGateLayer {
+            ready: readyFlag.clone(),
         };
 
-        info!("RpcServer 正在启动并监听 gRPC: {}", addr);
+        info!("RpcServer 正在启动并监听 gRPC: {}", socketAddress);
 
-        let handle = tokio::spawn(async move {
-            let res = Server::builder()
+        let joinHandle = tokio::spawn(async move {
+            let serveResult = Server::builder()
                 .http2_keepalive_interval(Some(Duration::from_secs(30)))
                 .http2_keepalive_timeout(Some(Duration::from_secs(10)))
-                .layer(gate_layer)
-                .add_routes(routes)
-                .serve_with_shutdown(addr, async move {
-                    let _ = rx.await;
+                .layer(gateLayer)
+                .add_routes(allRoutes)
+                .serve_with_shutdown(socketAddress, async move {
+                    let _ = shutdownReceiver.await;
                 })
                 .await;
-            if let Err(err) = res {
-                tracing::error!("RpcServer 运行异常: {:?}", err);
+            if let Err(serveError) = serveResult {
+                tracing::error!("RpcServer 运行异常: {:?}", serveError);
             }
         });
 
@@ -153,10 +161,10 @@ impl RpcServer {
         tokio::time::sleep(Duration::from_millis(50)).await;
 
         Ok(Self {
-            ready,
-            health_reporter,
-            shutdown_tx: Some(tx),
-            join_handle: Some(handle),
+            ready: readyFlag,
+            health_reporter: healthReporter,
+            shutdown_sender: Some(shutdownSender),
+            join_handle: Some(joinHandle),
         })
     }
 
@@ -173,11 +181,11 @@ impl RpcServer {
         self.health_reporter
             .set_service_status("", tonic_health::ServingStatus::NotServing)
             .await;
-        if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
+        if let Some(shutdownSender) = self.shutdown_sender.take() {
+            let _ = shutdownSender.send(());
         }
-        if let Some(handle) = self.join_handle.take() {
-            let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+        if let Some(joinHandle) = self.join_handle.take() {
+            let _ = tokio::time::timeout(Duration::from_secs(5), joinHandle).await;
         }
         info!("RpcServer 已排空并停止");
     }

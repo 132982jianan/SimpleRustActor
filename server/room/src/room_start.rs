@@ -29,29 +29,29 @@ impl RoomStart {
             .provide(Arc::new(GomokuRoomRpcImpl::default()));
     }
 
-    pub async fn run(node_id: NodeId, shutdown: impl Future<Output = ()>) -> Result<()> {
+    pub async fn run(nodeId: NodeId, shutdownSignal: impl Future<Output = ()>) -> Result<()> {
         let container = Container::global();
         CommonStart::register_common_beans(container);
         Self::register_beans(container);
 
-        CommonStart::start_base(NodeKind::Room, node_id).await?;
+        CommonStart::start_base(NodeKind::Room, nodeId).await?;
 
-        let info = NodeContext::self_node_info();
-        let rpc_impl = (*container.must_get::<GomokuRoomRpcImpl>()).clone();
-        let routes = Routes::new(GomokuRoomRpcServiceServer::new(rpc_impl));
-        let mut rpc_server = RpcServer::start(info.private_rpc_port, routes).await?;
+        let nodeInfo = NodeContext::self_node_info();
+        let gomokuRoomRpcImpl = (*container.must_get::<GomokuRoomRpcImpl>()).clone();
+        let grpcRoutes = Routes::new(GomokuRoomRpcServiceServer::new(gomokuRoomRpcImpl));
+        let mut rpcServer = RpcServer::start(nodeInfo.private_rpc_port, grpcRoutes).await?;
 
-        rpc_server.mark_ready().await;
+        rpcServer.mark_ready().await;
         NacosClient::global().register_current_node().await?;
 
-        shutdown.await;
+        shutdownSignal.await;
 
         NacosClient::global().deregister_current_node().await;
         container
             .must_get::<GomokuRoomService>()
-            .shutdown_all_rooms("room server shutdown")
+            .call_all_gomoku_room_actor_shutdown("room server shutdown")
             .await;
-        rpc_server.stop().await;
+        rpcServer.stop().await;
         CommonStart::shutdown_base().await;
         Ok(())
     }

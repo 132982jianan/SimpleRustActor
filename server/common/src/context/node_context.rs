@@ -16,24 +16,24 @@ static IDENTITY: OnceCell<NodeIdentity> = OnceCell::new();
 static SELF_NODE_INFO: OnceCell<NodeInfo> = OnceCell::new();
 
 impl NodeContext {
-    pub fn init_identity(kind: NodeKind, node_id: NodeId) {
-        let process_name = match kind {
-            NodeKind::Portal | NodeKind::Center | NodeKind::Insight if node_id.id() == 1 => {
-                kind.as_str().to_string()
+    pub fn init_identity(nodeKind: NodeKind, nodeId: NodeId) {
+        let processName = match nodeKind {
+            NodeKind::Portal | NodeKind::Center | NodeKind::Insight if nodeId.id() == 1 => {
+                nodeKind.as_str().to_string()
             }
-            _ => format!("{}{}", kind.as_str(), node_id.id()),
+            _ => format!("{}{}", nodeKind.as_str(), nodeId.id()),
         };
-        let start_instant = chrono::Utc::now().timestamp_millis();
+        let startInstant = chrono::Utc::now().timestamp_millis();
         let _ = IDENTITY.set(NodeIdentity {
-            kind,
-            node_id,
-            process_name,
-            start_instant,
+            kind: nodeKind,
+            node_id: nodeId,
+            process_name: processName,
+            start_instant: startInstant,
         });
     }
 
-    pub fn init_node_info(info: NodeInfo) {
-        let _ = SELF_NODE_INFO.set(info);
+    pub fn init_node_info(nodeInfo: NodeInfo) {
+        let _ = SELF_NODE_INFO.set(nodeInfo);
     }
 
     pub fn kind() -> NodeKind {

@@ -8,28 +8,28 @@ use tracing_subscriber::{fmt, EnvFilter};
 static FILE_GUARD: OnceCell<WorkerGuard> = OnceCell::new();
 
 /// 初始化 tracing 控制台与滚动文件日志（定向 `../logs/<processName>.log`）
-pub fn init_logging(process_name: &str) {
-    let env_filter = EnvFilter::try_from_default_env()
+pub fn init_logging(processName: &str) {
+    let environmentFilter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,nacos_sdk=warn,h2=warn,hyper=warn,tower=warn"));
 
-    let log_dir = PathBuf::from("../logs");
-    let _ = std::fs::create_dir_all(&log_dir);
-    let file_appender = tracing_appender::rolling::daily(&log_dir, format!("{process_name}.log"));
-    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-    let _ = FILE_GUARD.set(guard);
+    let logDirectory = PathBuf::from("../logs");
+    let _ = std::fs::create_dir_all(&logDirectory);
+    let fileAppender = tracing_appender::rolling::daily(&logDirectory, format!("{processName}.log"));
+    let (nonBlockingWriter, workerGuard) = tracing_appender::non_blocking(fileAppender);
+    let _ = FILE_GUARD.set(workerGuard);
 
-    let console_layer = fmt::layer()
+    let consoleLayer = fmt::layer()
         .with_target(true)
         .with_thread_ids(false)
         .with_ansi(false);
-    let file_layer = fmt::layer()
-        .with_writer(non_blocking)
+    let fileLayer = fmt::layer()
+        .with_writer(nonBlockingWriter)
         .with_target(true)
         .with_ansi(false);
 
     let _ = tracing_subscriber::registry()
-        .with(env_filter)
-        .with(console_layer)
-        .with(file_layer)
+        .with(environmentFilter)
+        .with(consoleLayer)
+        .with(fileLayer)
         .try_init();
 }

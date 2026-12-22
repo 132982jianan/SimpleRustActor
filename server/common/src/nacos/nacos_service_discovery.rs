@@ -14,7 +14,7 @@ pub type NodeChangeCallback = Arc<dyn Fn(NodeKind, &[NodeInfo]) + Send + Sync>;
 /// 全集群节点发现、缓存快照与轮询选择器
 pub struct NacosServiceDiscovery {
     nodes_by_kind: DashMap<NodeKind, Arc<Vec<NodeInfo>>>,
-    rr_counters: DashMap<NodeKind, AtomicUsize>,
+    round_robin_counters: DashMap<NodeKind, AtomicUsize>,
     callbacks: RwLock<Vec<NodeChangeCallback>>,
 }
 
@@ -27,9 +27,9 @@ struct KindChangeListener {
 }
 
 impl NamingEventListener for KindChangeListener {
-    fn event(&self, event: Arc<NamingChangeEvent>) {
-        if let Some(instances) = &event.instances {
-            self.discovery.apply_instances(self.kind, instances);
+    fn event(&self, changeEvent: Arc<NamingChangeEvent>) {
+        if let Some(serviceInstances) = &changeEvent.instances {
+            self.discovery.apply_instances(self.kind, serviceInstances);
         }
     }
 }
@@ -38,7 +38,7 @@ impl NacosServiceDiscovery {
     pub fn new() -> Self {
         Self {
             nodes_by_kind: DashMap::new(),
-            rr_counters: DashMap::new(),
+            round_robin_counters: DashMap::new(),
             callbacks: RwLock::new(Vec::new()),
         }
     }
@@ -48,41 +48,44 @@ impl NacosServiceDiscovery {
     }
 
     pub async fn start(&self) -> Result<()> {
-        let nacos = NacosClient::global();
-        for &kind in NodeKind::all() {
-            if let Ok(instances) = nacos.get_instances(kind).await {
-                self.apply_instances(kind, &instances);
+        let nacosClient = NacosClient::global();
+        for &nodeKind in NodeKind::all() {
+            if let Ok(serviceInstances) = nacosClient.get_instances(nodeKind).await {
+                self.apply_instances(nodeKind, &serviceInstances);
             }
-            let listener = Arc::new(KindChangeListener {
-                kind,
+            let changeListener = Arc::new(KindChangeListener {
+                kind: nodeKind,
                 discovery: Self::global().clone(),
             });
-            if let Err(err) = nacos
+            if let Err(subscribeError) = nacosClient
                 .naming()
                 .subscribe(
-                    kind.service_name().to_string(),
-                    Some(nacos.group().to_string()),
+                    nodeKind.service_name().to_string(),
+                    Some(nacosClient.group().to_string()),
                     vec![],
-                    listener,
+                    changeListener,
                 )
                 .await
             {
-                warn!("订阅 Nacos 服务 {:?} 失败（将由定时刷新兜底）: {:?}", kind, err);
+                warn!(
+                    "订阅 Nacos 服务 {:?} 失败（将由定时刷新兜底）: {:?}",
+                    nodeKind, subscribeError
+                );
             }
         }
 
         // 周期性兜底刷新，确保跨容器网络抖动后迅速恢复节点视图
-        let discovery = Self::global().clone();
+        let serviceDiscovery = Self::global().clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(5));
+            let mut refreshInterval = tokio::time::interval(Duration::from_secs(5));
             loop {
-                interval.tick().await;
-                let Some(nacos) = NacosClient::try_global() else {
+                refreshInterval.tick().await;
+                let Some(nacosClient) = NacosClient::try_global() else {
                     continue;
                 };
-                for &kind in NodeKind::all() {
-                    if let Ok(instances) = nacos.get_instances(kind).await {
-                        discovery.apply_instances(kind, &instances);
+                for &nodeKind in NodeKind::all() {
+                    if let Ok(serviceInstances) = nacosClient.get_instances(nodeKind).await {
+                        serviceDiscovery.apply_instances(nodeKind, &serviceInstances);
                     }
                 }
             }
@@ -92,84 +95,93 @@ impl NacosServiceDiscovery {
         Ok(())
     }
 
-    fn apply_instances(&self, kind: NodeKind, instances: &[ServiceInstance]) {
-        let mut parsed: Vec<NodeInfo> = instances
+    fn apply_instances(&self, nodeKind: NodeKind, serviceInstances: &[ServiceInstance]) {
+        let mut parsedNodes: Vec<NodeInfo> = serviceInstances
             .iter()
-            .filter(|i| i.healthy && i.enabled)
-            .filter_map(|i| NodeInfo::from_nacos_metadata(&i.ip, i.port, &i.metadata))
+            .filter(|serviceInstance| serviceInstance.healthy && serviceInstance.enabled)
+            .filter_map(|serviceInstance| {
+                NodeInfo::from_nacos_metadata(
+                    &serviceInstance.ip,
+                    serviceInstance.port,
+                    &serviceInstance.metadata,
+                )
+            })
             .collect();
-        parsed.sort_by_key(|n| n.node_id.id());
+        parsedNodes.sort_by_key(|nodeInfo| nodeInfo.node_id.id());
 
-        let changed = match self.nodes_by_kind.get(&kind) {
-            Some(old) => old.as_ref().as_slice() != parsed.as_slice(),
-            None => !parsed.is_empty(),
+        let hasChanged = match self.nodes_by_kind.get(&nodeKind) {
+            Some(previousNodes) => previousNodes.as_ref().as_slice() != parsedNodes.as_slice(),
+            None => !parsedNodes.is_empty(),
         };
 
-        let snapshot = Arc::new(parsed);
-        self.nodes_by_kind.insert(kind, snapshot.clone());
+        let nodeSnapshot = Arc::new(parsedNodes);
+        self.nodes_by_kind.insert(nodeKind, nodeSnapshot.clone());
 
-        if changed {
+        if hasChanged {
             info!(
                 "集群节点视图更新 {:?}: count={} [{}]",
-                kind,
-                snapshot.len(),
-                snapshot
+                nodeKind,
+                nodeSnapshot.len(),
+                nodeSnapshot
                     .iter()
-                    .map(|n| format!("{}({}:{})", n.process_name, n.private_ip, n.private_rpc_port))
+                    .map(|nodeInfo| format!(
+                        "{}({}:{})",
+                        nodeInfo.process_name, nodeInfo.private_ip, nodeInfo.private_rpc_port
+                    ))
                     .collect::<Vec<_>>()
                     .join(", ")
             );
-            let cbs = self.callbacks.read().unwrap().clone();
-            for cb in cbs {
-                cb(kind, snapshot.as_slice());
+            let callbackSnapshot = self.callbacks.read().unwrap().clone();
+            for changeCallback in callbackSnapshot {
+                changeCallback(nodeKind, nodeSnapshot.as_slice());
             }
         }
     }
 
-    pub fn subscribe(&self, callback: NodeChangeCallback) {
-        self.callbacks.write().unwrap().push(callback);
+    pub fn subscribe(&self, changeCallback: NodeChangeCallback) {
+        self.callbacks.write().unwrap().push(changeCallback);
     }
 
-    pub fn get_nodes(&self, kind: NodeKind) -> Vec<NodeInfo> {
+    pub fn get_nodes(&self, nodeKind: NodeKind) -> Vec<NodeInfo> {
         self.nodes_by_kind
-            .get(&kind)
-            .map(|v| v.as_ref().clone())
+            .get(&nodeKind)
+            .map(|nodeList| nodeList.as_ref().clone())
             .unwrap_or_default()
     }
 
-    pub fn get_node(&self, kind: NodeKind, node_id: NodeId) -> Option<NodeInfo> {
+    pub fn get_node(&self, nodeKind: NodeKind, nodeId: NodeId) -> Option<NodeInfo> {
         self.nodes_by_kind
-            .get(&kind)?
+            .get(&nodeKind)?
             .iter()
-            .find(|n| n.node_id == node_id)
+            .find(|nodeInfo| nodeInfo.node_id == nodeId)
             .cloned()
     }
 
     pub fn get_all_nodes(&self) -> Vec<NodeInfo> {
-        let mut all = Vec::new();
-        for &kind in NodeKind::all() {
-            all.extend(self.get_nodes(kind));
+        let mut allNodes = Vec::new();
+        for &nodeKind in NodeKind::all() {
+            allNodes.extend(self.get_nodes(nodeKind));
         }
-        all
+        allNodes
     }
 
-    pub fn choose_single(&self, kind: NodeKind) -> Option<NodeInfo> {
+    pub fn choose_single(&self, nodeKind: NodeKind) -> Option<NodeInfo> {
         self.nodes_by_kind
-            .get(&kind)
-            .and_then(|v| v.first().cloned())
+            .get(&nodeKind)
+            .and_then(|nodeList| nodeList.first().cloned())
     }
 
-    pub fn choose_round_robin(&self, kind: NodeKind) -> Option<NodeInfo> {
-        let list = self.nodes_by_kind.get(&kind)?;
-        if list.is_empty() {
+    pub fn choose_round_robin(&self, nodeKind: NodeKind) -> Option<NodeInfo> {
+        let nodeList = self.nodes_by_kind.get(&nodeKind)?;
+        if nodeList.is_empty() {
             return None;
         }
         let counter = self
-            .rr_counters
-            .entry(kind)
+            .round_robin_counters
+            .entry(nodeKind)
             .or_insert_with(|| AtomicUsize::new(0));
-        let idx = counter.fetch_add(1, Ordering::Relaxed) % list.len();
-        Some(list[idx].clone())
+        let selectedIndex = counter.fetch_add(1, Ordering::Relaxed) % nodeList.len();
+        Some(nodeList[selectedIndex].clone())
     }
 }
 

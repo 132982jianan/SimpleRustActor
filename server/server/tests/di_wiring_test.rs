@@ -47,4 +47,8 @@ fn test_all_five_nodes_di_wiring() {
     gameContainer
         .validate_wiring()
         .expect("game DI 装配校验失败");
+    let playerRequestRegistry = gameContainer
+        .resolve::<game::client_message::PlayerRequestRegistry>()
+        .expect("未解析到 PlayerRequestRegistry");
+    playerRequestRegistry.validate_completeness();
 }

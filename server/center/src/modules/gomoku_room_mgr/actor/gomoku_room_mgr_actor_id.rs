@@ -6,8 +6,8 @@ use std::fmt;
 pub struct GomokuRoomMgrActorId;
 
 impl fmt::Display for GomokuRoomMgrActorId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("singleton")
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("singleton")
     }
 }
 

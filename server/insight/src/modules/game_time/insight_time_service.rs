@@ -16,86 +16,95 @@ impl InsightTimeService {
     }
 
     pub fn get_game_time(&self) -> GameTimeResponse {
-        let clock = GameClock::global();
+        let gameClock = GameClock::global();
         GameTimeResponse {
             system_time_millis: GameClock::system_millis(),
-            game_time_millis: clock.now_millis(),
-            offset_millis: clock.offset_millis(),
-            day_key: clock.day_key(),
+            game_time_millis: gameClock.now_millis(),
+            offset_millis: gameClock.offset_millis(),
+            day_key: gameClock.day_key(),
             timezone: "Asia/Shanghai".to_string(),
         }
     }
 
-    pub async fn update_game_time(&self, req: UpdateGameTimeRequest) -> UpdateGameTimeResponse {
-        let locked = match GameTimeOffsetManager::try_acquire_update_lock().await {
-            Ok(v) => v,
-            Err(err) => {
-                return self.error_resp(format!("获取调时锁失败: {err}"));
+    pub async fn update_game_time(
+        &self,
+        updateRequest: UpdateGameTimeRequest,
+    ) -> UpdateGameTimeResponse {
+        let lockAcquired = match GameTimeOffsetManager::try_acquire_update_lock().await {
+            Ok(acquired) => acquired,
+            Err(lockError) => {
+                return self.error_response(format!("获取调时锁失败: {lockError}"));
             }
         };
-        if !locked {
-            return self.error_resp("已有调时操作正在执行，请稍后再试".to_string());
+        if !lockAcquired {
+            return self.error_response("已有调时操作正在执行，请稍后再试".to_string());
         }
 
-        let resp = self.do_update_game_time(req).await;
+        let updateResponse = self.do_update_game_time(updateRequest).await;
         GameTimeOffsetManager::release_update_lock().await;
-        resp
+        updateResponse
     }
 
-    async fn do_update_game_time(&self, req: UpdateGameTimeRequest) -> UpdateGameTimeResponse {
-        let clock = GameClock::global();
-        let sys_now = GameClock::system_millis();
-        let current_offset = clock.offset_millis();
-        let current_game_now = sys_now + current_offset;
-        let op = req.operation.trim().to_ascii_uppercase();
+    async fn do_update_game_time(
+        &self,
+        updateRequest: UpdateGameTimeRequest,
+    ) -> UpdateGameTimeResponse {
+        let gameClock = GameClock::global();
+        let systemNowMillis = GameClock::system_millis();
+        let currentOffsetMillis = gameClock.offset_millis();
+        let currentGameNowMillis = systemNowMillis + currentOffsetMillis;
+        let operationName = updateRequest.operation.trim().to_ascii_uppercase();
 
-        let (new_offset, force_reset) = match op.as_str() {
+        let (newOffsetMillis, forceReset) = match operationName.as_str() {
             "RESET" => (0i64, true),
             "ADD_HOURS" => {
-                let hours = req.delta_hours.unwrap_or(0);
-                if hours <= 0 {
-                    return self.error_resp("ADD_HOURS 必须提供正数 deltaHours".to_string());
+                let deltaHours = updateRequest.delta_hours.unwrap_or(0);
+                if deltaHours <= 0 {
+                    return self.error_response("ADD_HOURS 必须提供正数 deltaHours".to_string());
                 }
-                (current_offset + hours * 3_600_000, false)
+                (currentOffsetMillis + deltaHours * 3_600_000, false)
             }
             "NEXT_DAY" => {
-                let target = clock.next_day_zero_millis();
-                ((target - sys_now).max(current_offset), false)
+                let targetMillis = gameClock.next_day_zero_millis();
+                ((targetMillis - systemNowMillis).max(currentOffsetMillis), false)
             }
             "NEXT_WEEK" => {
-                let target = clock.next_monday_zero_millis();
-                ((target - sys_now).max(current_offset), false)
+                let targetMillis = gameClock.next_monday_zero_millis();
+                ((targetMillis - systemNowMillis).max(currentOffsetMillis), false)
             }
             "SET" => {
-                let Some(target) = req.target_time_millis else {
-                    return self.error_resp("SET 必须提供 targetTimeMillis".to_string());
+                let Some(targetMillis) = updateRequest.target_time_millis else {
+                    return self.error_response("SET 必须提供 targetTimeMillis".to_string());
                 };
-                if target < current_game_now {
-                    return self.error_resp("SET 目标时间不能早于当前逻辑时间（回拨请使用 RESET）".to_string());
+                if targetMillis < currentGameNowMillis {
+                    return self.error_response(
+                        "SET 目标时间不能早于当前逻辑时间（回拨请使用 RESET）".to_string(),
+                    );
                 }
-                ((target - sys_now).max(0), false)
+                ((targetMillis - systemNowMillis).max(0), false)
             }
-            other => {
-                return self.error_resp(format!("不支持的调时操作: {other}"));
+            otherOperation => {
+                return self.error_response(format!("不支持的调时操作: {otherOperation}"));
             }
         };
 
         // 重置回拨前必须先同步触发 Center 按回拨前逻辑时间清理已过期五子棋棋谱，防止过期棋谱复活
-        if force_reset {
-            match Cluster::call_center(|mut c| async move {
-                c.clean_expired_gomoku_replays(Cluster::request(
-                    CenterCleanExpiredGomokuReplaysAsk {
-                        cutoff_millis: current_game_now,
-                    },
-                ))
-                .await
+        if forceReset {
+            match Cluster::call_center(|mut centerClient| async move {
+                centerClient
+                    .clean_expired_gomoku_replays(Cluster::request(
+                        CenterCleanExpiredGomokuReplaysAsk {
+                            cutoff_millis: currentGameNowMillis,
+                        },
+                    ))
+                    .await
             })
             .await
             {
-                Some(ans) => {
+                Some(cleanAnswer) => {
                     info!(
                         "时钟重置前已同步清理过期五子棋棋谱: cutoff={}ms, deleted={}",
-                        current_game_now, ans.deleted_count
+                        currentGameNowMillis, cleanAnswer.deleted_count
                     );
                 }
                 None => {
@@ -104,77 +113,79 @@ impl InsightTimeService {
             }
         }
 
-        if let Err(err) = GameTimeOffsetManager::save_offset_to_redis(new_offset).await {
-            return self.error_resp(format!("持久化时间偏移到 Redis 失败: {err}"));
+        if let Err(saveError) =
+            GameTimeOffsetManager::save_offset_to_redis(newOffsetMillis).await
+        {
+            return self.error_response(format!("持久化时间偏移到 Redis 失败: {saveError}"));
         }
 
-        let _ = clock.apply_offset(new_offset, force_reset);
+        let _ = gameClock.apply_offset(newOffsetMillis, forceReset);
 
-        let daemon_results = Cluster::call_all_daemon(move |mut client| async move {
-            client
+        let daemonResults = Cluster::call_all_daemon(move |mut daemonClient| async move {
+            daemonClient
                 .update_game_time(Cluster::request(DaemonUpdateGameTimeAsk {
-                    offset_millis: new_offset,
-                    force_reset,
+                    offset_millis: newOffsetMillis,
+                    force_reset: forceReset,
                 }))
                 .await
         })
         .await;
 
-        let mut all_ok = true;
-        let mut nodes = Vec::with_capacity(daemon_results.len());
-        for (node, res) in daemon_results {
-            match res {
-                Ok(ans) => {
-                    if !ans.applied {
-                        all_ok = false;
+        let mut allNodesApplied = true;
+        let mut nodeSyncResults = Vec::with_capacity(daemonResults.len());
+        for (nodeInfo, callResult) in daemonResults {
+            match callResult {
+                Ok(updateAnswer) => {
+                    if !updateAnswer.applied {
+                        allNodesApplied = false;
                     }
-                    nodes.push(NodeTimeSyncResult {
-                        node_kind: ans.node_kind,
-                        node_id: ans.node_id,
-                        applied: ans.applied,
-                        current_offset_millis: ans.current_offset_millis,
-                        current_game_time_millis: ans.current_game_time_millis,
-                        message: ans.message,
+                    nodeSyncResults.push(NodeTimeSyncResult {
+                        node_kind: updateAnswer.node_kind,
+                        node_id: updateAnswer.node_id,
+                        applied: updateAnswer.applied,
+                        current_offset_millis: updateAnswer.current_offset_millis,
+                        current_game_time_millis: updateAnswer.current_game_time_millis,
+                        message: updateAnswer.message,
                     });
                 }
-                Err(err) => {
-                    all_ok = false;
-                    nodes.push(NodeTimeSyncResult {
-                        node_kind: node.kind.as_str().to_string(),
-                        node_id: node.node_id.id(),
+                Err(errorMessage) => {
+                    allNodesApplied = false;
+                    nodeSyncResults.push(NodeTimeSyncResult {
+                        node_kind: nodeInfo.kind.as_str().to_string(),
+                        node_id: nodeInfo.node_id.id(),
                         applied: false,
                         current_offset_millis: 0,
                         current_game_time_millis: 0,
-                        message: err,
+                        message: errorMessage,
                     });
                 }
             }
         }
 
         UpdateGameTimeResponse {
-            success: all_ok,
-            message: if all_ok {
-                format!("全集群逻辑时间已更新 ({op})")
+            success: allNodesApplied,
+            message: if allNodesApplied {
+                format!("全集群逻辑时间已更新 ({operationName})")
             } else {
-                format!("部分节点时间同步失败 ({op})")
+                format!("部分节点时间同步失败 ({operationName})")
             },
             system_time_millis: GameClock::system_millis(),
-            game_time_millis: clock.now_millis(),
-            offset_millis: clock.offset_millis(),
-            day_key: clock.day_key(),
-            nodes,
+            game_time_millis: gameClock.now_millis(),
+            offset_millis: gameClock.offset_millis(),
+            day_key: gameClock.day_key(),
+            nodes: nodeSyncResults,
         }
     }
 
-    fn error_resp(&self, message: String) -> UpdateGameTimeResponse {
-        let clock = GameClock::global();
+    fn error_response(&self, message: String) -> UpdateGameTimeResponse {
+        let gameClock = GameClock::global();
         UpdateGameTimeResponse {
             success: false,
             message,
             system_time_millis: GameClock::system_millis(),
-            game_time_millis: clock.now_millis(),
-            offset_millis: clock.offset_millis(),
-            day_key: clock.day_key(),
+            game_time_millis: gameClock.now_millis(),
+            offset_millis: gameClock.offset_millis(),
+            day_key: gameClock.day_key(),
             nodes: Vec::new(),
         }
     }

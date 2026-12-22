@@ -7,6 +7,7 @@ use crate::client_message::{
 };
 use anyhow::Result;
 use async_trait::async_trait;
+use common::di::{Container, Injectable};
 use common::proto::proto::MsgId;
 use common::proto::{ClientMsgProtocol, ClientRequest};
 use common::service::{Service, ServiceOrder};
@@ -32,107 +33,137 @@ impl PlayerRequestRegistry {
         }
     }
 
-    fn check_odd_and_insert(&self, msg_id: MsgId, slot: HandlerSlot) {
-        let raw = msg_id as i32;
+    fn check_odd_and_insert(&self, messageId: MsgId, handlerSlot: HandlerSlot) {
+        let rawMessageId = messageId as i32;
         assert!(
-            raw > 0 && raw % 2 == 1,
+            rawMessageId > 0 && rawMessageId % 2 == 1,
             "仅奇数请求 MsgId 允许注册客户端处理器，收到: {:?} ({})",
-            msg_id,
-            raw
+            messageId,
+            rawMessageId
         );
-        let mut map = self.handlers.write().unwrap();
+        let mut handlerMap = self.handlers.write().unwrap();
         assert!(
-            !map.contains_key(&raw),
+            !handlerMap.contains_key(&rawMessageId),
             "重复注册客户端消息处理器: {:?} ({})",
-            msg_id,
-            raw
+            messageId,
+            rawMessageId
         );
-        map.insert(raw, slot);
+        handlerMap.insert(rawMessageId, handlerSlot);
     }
 
-    pub fn register_session<Req, H>(&self, handler: Arc<H>)
+    pub fn register_session<Request, Handler>(&self, handler: Arc<Handler>)
     where
-        Req: ClientRequest,
-        H: SessionRequestHandler<Req>,
+        Request: ClientRequest,
+        Handler: SessionRequestHandler<Request>,
     {
         self.check_odd_and_insert(
-            Req::MSG_ID,
+            Request::MSG_ID,
             HandlerSlot::Session(Arc::new(TypedSessionAdapter::new(handler))),
         );
     }
 
-    pub fn register_account<Req, H>(&self, handler: Arc<H>)
+    pub fn register_account<Request, Handler>(&self, handler: Arc<Handler>)
     where
-        Req: ClientRequest,
-        H: AccountRequestHandler<Req>,
+        Request: ClientRequest,
+        Handler: AccountRequestHandler<Request>,
     {
         self.check_odd_and_insert(
-            Req::MSG_ID,
+            Request::MSG_ID,
             HandlerSlot::Account(Arc::new(TypedAccountAdapter::new(handler))),
         );
     }
 
-    pub fn register_player<Req, H>(&self, handler: Arc<H>)
+    pub fn register_player<Request, Handler>(&self, handler: Arc<Handler>)
     where
-        Req: ClientRequest,
-        H: PlayerRequestHandler<Req>,
+        Request: ClientRequest,
+        Handler: PlayerRequestHandler<Request>,
     {
         self.check_odd_and_insert(
-            Req::MSG_ID,
+            Request::MSG_ID,
             HandlerSlot::Player(Arc::new(TypedPlayerAdapter::new(handler))),
         );
     }
 
-    pub fn stage_of(&self, msg_id: i32) -> Option<RequestStage> {
-        let map = self.handlers.read().unwrap();
-        map.get(&msg_id).map(|s| match s {
+    /// 供启动类 game_start.rs 统一调用：将 Session 阶段处理器纳入 DI 容器注入并绑定路由
+    pub fn bind_session<Request, Handler>(&self, container: &Container, handler: Arc<Handler>)
+    where
+        Request: ClientRequest,
+        Handler: SessionRequestHandler<Request> + Injectable,
+    {
+        container.provide(handler.clone());
+        self.register_session(handler);
+    }
+
+    /// 供启动类 game_start.rs 统一调用：将 Account 阶段处理器纳入 DI 容器注入并绑定路由
+    pub fn bind_account<Request, Handler>(&self, container: &Container, handler: Arc<Handler>)
+    where
+        Request: ClientRequest,
+        Handler: AccountRequestHandler<Request> + Injectable,
+    {
+        container.provide(handler.clone());
+        self.register_account(handler);
+    }
+
+    /// 供启动类 game_start.rs 统一调用：将 Player 阶段处理器纳入 DI 容器注入并绑定路由
+    pub fn bind_player<Request, Handler>(&self, container: &Container, handler: Arc<Handler>)
+    where
+        Request: ClientRequest,
+        Handler: PlayerRequestHandler<Request> + Injectable,
+    {
+        container.provide(handler.clone());
+        self.register_player(handler);
+    }
+
+    pub fn stage_of(&self, messageId: i32) -> Option<RequestStage> {
+        let handlerMap = self.handlers.read().unwrap();
+        handlerMap.get(&messageId).map(|handlerSlot| match handlerSlot {
             HandlerSlot::Session(_) => RequestStage::Session,
             HandlerSlot::Account(_) => RequestStage::Account,
             HandlerSlot::Player(_) => RequestStage::Player,
         })
     }
 
-    pub fn get_session(&self, msg_id: i32) -> Option<Arc<dyn ErasedSessionHandler>> {
-        let map = self.handlers.read().unwrap();
-        match map.get(&msg_id) {
-            Some(HandlerSlot::Session(h)) => Some(h.clone()),
+    pub fn get_session(&self, messageId: i32) -> Option<Arc<dyn ErasedSessionHandler>> {
+        let handlerMap = self.handlers.read().unwrap();
+        match handlerMap.get(&messageId) {
+            Some(HandlerSlot::Session(sessionHandler)) => Some(sessionHandler.clone()),
             _ => None,
         }
     }
 
-    pub fn get_account(&self, msg_id: i32) -> Option<Arc<dyn ErasedAccountHandler>> {
-        let map = self.handlers.read().unwrap();
-        match map.get(&msg_id) {
-            Some(HandlerSlot::Account(h)) => Some(h.clone()),
+    pub fn get_account(&self, messageId: i32) -> Option<Arc<dyn ErasedAccountHandler>> {
+        let handlerMap = self.handlers.read().unwrap();
+        match handlerMap.get(&messageId) {
+            Some(HandlerSlot::Account(accountHandler)) => Some(accountHandler.clone()),
             _ => None,
         }
     }
 
-    pub fn get_player(&self, msg_id: i32) -> Option<Arc<dyn ErasedPlayerHandler>> {
-        let map = self.handlers.read().unwrap();
-        match map.get(&msg_id) {
-            Some(HandlerSlot::Player(h)) => Some(h.clone()),
+    pub fn get_player(&self, messageId: i32) -> Option<Arc<dyn ErasedPlayerHandler>> {
+        let handlerMap = self.handlers.read().unwrap();
+        match handlerMap.get(&messageId) {
+            Some(HandlerSlot::Player(playerHandler)) => Some(playerHandler.clone()),
             _ => None,
         }
     }
 
     pub fn validate_completeness(&self) {
-        let map = self.handlers.read().unwrap();
-        let all_reqs = ClientMsgProtocol::all_request_msg_ids();
-        let mut missing = Vec::new();
-        for &req_id in all_reqs {
-            if !map.contains_key(&(req_id as i32)) {
-                missing.push(format!("{:?}({})", req_id, req_id as i32));
+        let handlerMap = self.handlers.read().unwrap();
+        let allRequestMessageIds = ClientMsgProtocol::all_request_msg_ids();
+        let mut missingMessageIds = Vec::new();
+        for &requestMessageId in allRequestMessageIds {
+            if !handlerMap.contains_key(&(requestMessageId as i32)) {
+                missingMessageIds.push(format!("{:?}({})", requestMessageId, requestMessageId as i32));
             }
         }
         assert!(
-            missing.is_empty(),
+            missingMessageIds.is_empty(),
             "Game 启动校验失败：存在未注册处理器的奇数 MsgId: [{}]",
-            missing.join(", ")
+            missingMessageIds.join(", ")
         );
         info!(
             "PlayerRequestRegistry 启动期强校验通过：已完整注册 {} 个奇数请求处理器",
-            map.len()
+            handlerMap.len()
         );
     }
 }

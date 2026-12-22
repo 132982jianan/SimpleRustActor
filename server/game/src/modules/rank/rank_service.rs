@@ -1,8 +1,5 @@
-use crate::client_message::PlayerRequestRegistry;
 use crate::modules::player::actor::PlayerActor;
-use crate::modules::rank::handler::RankListHandler;
 use crate::modules::rank::manager::RankManager;
-use anyhow::Result;
 use async_trait::async_trait;
 use common::db::DbPlayer;
 use common::di::{Inject, Injectable};
@@ -14,22 +11,20 @@ use common::service::{Service, ServiceOrder};
  */
 #[derive(Default, Injectable)]
 pub struct RankService {
-    // 玩家请求注册表：启动时注册排行榜查询协议处理器
-    #[inject]
-    request_registry: Inject<PlayerRequestRegistry>,
     // 排行榜核心管理器：执行 Redis ZSet 排行榜查询与同步逻辑
     #[inject]
     rank_manager: Inject<RankManager>,
-    // 排行榜查询协议处理器：注册至请求分发中心
-    #[inject]
-    rank_list_handler: Inject<RankListHandler>,
 }
 
 impl RankService {
     /// 处理排行榜查询请求
-    pub async fn handle_rank_list(&self, playerActor: &mut PlayerActor, rankListReq: RankListReq) {
+    pub async fn handle_rank_list(
+        &self,
+        playerActor: &mut PlayerActor,
+        rankListRequest: RankListReq,
+    ) {
         self.rank_manager
-            .handle_rank_list(playerActor, rankListReq)
+            .handle_rank_list(playerActor, rankListRequest)
             .await;
     }
 
@@ -47,11 +42,5 @@ impl Service for RankService {
 
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
-    }
-
-    async fn on_init(&self) -> Result<()> {
-        self.request_registry
-            .register_player(self.rank_list_handler.arc());
-        Ok(())
     }
 }

@@ -1,9 +1,9 @@
-/// 账号 Actor 独占内存状态
+use common::db::DbAccount;
+
+/// 账号 Actor 独占内存状态（对齐 SimpleKtActor AccountActorState）
 #[derive(Clone, Debug)]
 pub struct AccountActorState {
-    pub account_id: String,
-    pub login_name: String,
+    pub db_account: DbAccount,
     pub session_id: i64,
     pub player_id: Option<i64>,
-    pub logged_in_player: bool,
 }

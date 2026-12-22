@@ -26,13 +26,13 @@ async fn wait_shutdown_signal() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{signal, SignalKind};
-        let mut sigterm =
+        let mut sigtermSignal =
             signal(SignalKind::terminate()).expect("注册 SIGTERM 信号监听失败");
-        let mut sigint =
+        let mut sigintSignal =
             signal(SignalKind::interrupt()).expect("注册 SIGINT 信号监听失败");
         tokio::select! {
-            _ = sigterm.recv() => { tracing::info!("收到 SIGTERM 信号，开始优雅停机..."); }
-            _ = sigint.recv() => { tracing::info!("收到 SIGINT 信号，开始优雅停机..."); }
+            _ = sigtermSignal.recv() => { tracing::info!("收到 SIGTERM 信号，开始优雅停机..."); }
+            _ = sigintSignal.recv() => { tracing::info!("收到 SIGINT 信号，开始优雅停机..."); }
         }
     }
     #[cfg(not(unix))]
@@ -44,11 +44,14 @@ async fn wait_shutdown_signal() {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let cli = Cli::parse();
-    let kind: NodeKind = cli.kind.parse().map_err(|e: String| anyhow::anyhow!(e))?;
-    let nodeId = NodeId::new(cli.id);
+    let commandLine = Cli::parse();
+    let nodeKind: NodeKind = commandLine
+        .kind
+        .parse()
+        .map_err(|parseError: String| anyhow::anyhow!(parseError))?;
+    let nodeId = NodeId::new(commandLine.id);
 
-    match kind {
+    match nodeKind {
         NodeKind::Portal => PortalStart::run(nodeId, wait_shutdown_signal()).await,
         NodeKind::Game => GameStart::run(nodeId, wait_shutdown_signal()).await,
         NodeKind::Center => CenterStart::run(nodeId, wait_shutdown_signal()).await,

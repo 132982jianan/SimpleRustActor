@@ -4,5 +4,5 @@ use async_trait::async_trait;
 #[async_trait]
 pub trait GameTimeListener: Send + Sync + 'static {
     fn name(&self) -> &'static str;
-    async fn on_game_time_changed(&self, new_offset_millis: i64, new_game_time_millis: i64);
+    async fn on_game_time_changed(&self, newOffsetMillis: i64, newGameTimeMillis: i64);
 }

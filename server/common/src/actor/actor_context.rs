@@ -13,10 +13,10 @@ pub struct ActorContext<Id: ActorId, S: ActorState> {
 }
 
 impl<Id: ActorId, S: ActorState> ActorContext<Id, S> {
-    pub(crate) fn new(id: Id, initial_state: Option<S>) -> Self {
+    pub(crate) fn new(actorId: Id, initialState: Option<S>) -> Self {
         Self {
-            id,
-            state: initial_state,
+            id: actorId,
+            state: initialState,
             closing: false,
             on_close_hooks: Vec::new(),
         }
@@ -34,16 +34,16 @@ impl<Id: ActorId, S: ActorState> ActorContext<Id, S> {
         self.state.as_mut()
     }
 
-    pub fn set_state(&mut self, state: S) {
-        self.state = Some(state);
+    pub fn set_state(&mut self, actorState: S) {
+        self.state = Some(actorState);
     }
 
     pub fn take_state(&mut self) -> Option<S> {
         self.state.take()
     }
 
-    pub fn state_or_insert_with<F: FnOnce() -> S>(&mut self, f: F) -> &mut S {
-        self.state.get_or_insert_with(f)
+    pub fn state_or_insert_with<F: FnOnce() -> S>(&mut self, stateFactory: F) -> &mut S {
+        self.state.get_or_insert_with(stateFactory)
     }
 
     pub fn is_closing(&self) -> bool {
@@ -56,13 +56,13 @@ impl<Id: ActorId, S: ActorState> ActorContext<Id, S> {
     }
 
     /// 注册 Actor 关闭后执行的异步清理钩子
-    pub fn on_close<F, Fut>(&mut self, hook: F)
+    pub fn on_close<F, Fut>(&mut self, closeHook: F)
     where
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
         self.on_close_hooks
-            .push(Box::new(move || Box::pin(hook())));
+            .push(Box::new(move || Box::pin(closeHook())));
     }
 
     pub(crate) fn drain_close_hooks(&mut self) -> Vec<BoxCloseHook> {

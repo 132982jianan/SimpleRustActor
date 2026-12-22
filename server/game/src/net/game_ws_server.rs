@@ -12,44 +12,44 @@ use tracing::info;
 
 /// Game 节点 WebSocket 加密接入服务端（监听 `/ws`）
 pub struct GameWsServer {
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_sender: Option<oneshot::Sender<()>>,
     join_handle: Option<JoinHandle<()>>,
 }
 
-async fn ws_upgrade_handler(ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.on_upgrade(handle_ws_connection)
+async fn ws_upgrade_handler(webSocketUpgrade: WebSocketUpgrade) -> impl IntoResponse {
+    webSocketUpgrade.on_upgrade(handle_ws_connection)
 }
 
 impl GameWsServer {
-    pub async fn start(port: i32) -> Result<Self> {
-        let app = Router::new().route("/ws", get(ws_upgrade_handler));
-        let addr = SocketAddr::from(([0, 0, 0, 0], port as u16));
-        let listener = TcpListener::bind(addr).await?;
-        let (tx, rx) = oneshot::channel::<()>();
+    pub async fn start(listenPort: i32) -> Result<Self> {
+        let router = Router::new().route("/ws", get(ws_upgrade_handler));
+        let socketAddress = SocketAddr::from(([0, 0, 0, 0], listenPort as u16));
+        let tcpListener = TcpListener::bind(socketAddress).await?;
+        let (shutdownSender, shutdownReceiver) = oneshot::channel::<()>();
 
-        info!("GameWsServer 已监听 WebSocket: ws://{}/ws", addr);
+        info!("GameWsServer 已监听 WebSocket: ws://{}/ws", socketAddress);
 
-        let handle = tokio::spawn(async move {
-            let server = axum::serve(listener, app).with_graceful_shutdown(async move {
-                let _ = rx.await;
+        let joinHandle = tokio::spawn(async move {
+            let webSocketServer = axum::serve(tcpListener, router).with_graceful_shutdown(async move {
+                let _ = shutdownReceiver.await;
             });
-            if let Err(err) = server.await {
-                tracing::error!("GameWsServer 运行异常: {:?}", err);
+            if let Err(serveError) = webSocketServer.await {
+                tracing::error!("GameWsServer 运行异常: {:?}", serveError);
             }
         });
 
         Ok(Self {
-            shutdown_tx: Some(tx),
-            join_handle: Some(handle),
+            shutdown_sender: Some(shutdownSender),
+            join_handle: Some(joinHandle),
         })
     }
 
     pub async fn stop(&mut self) {
-        if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
+        if let Some(shutdownSender) = self.shutdown_sender.take() {
+            let _ = shutdownSender.send(());
         }
-        if let Some(handle) = self.join_handle.take() {
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), handle).await;
+        if let Some(joinHandle) = self.join_handle.take() {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), joinHandle).await;
         }
         info!("GameWsServer 已停止");
     }

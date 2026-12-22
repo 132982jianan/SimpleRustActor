@@ -21,11 +21,16 @@ impl IdService {
         }
     }
 
-    fn compute_node_group(salt: i32) -> i32 {
-        let self_node = NodeContext::self_node_info();
-        let node_id = self_node.node_id.id();
-        assert!((1..=63).contains(&node_id), "节点编号超出范围(1..63): {node_id}");
-        ((self_node.kind.ordinal() & 0x7) << 7) | ((salt & 0x1) << 6) | (node_id & 0x3f)
+    fn compute_node_group(saltValue: i32) -> i32 {
+        let selfNodeInfo = NodeContext::self_node_info();
+        let nodeIdValue = selfNodeInfo.node_id.id();
+        assert!(
+            (1..=63).contains(&nodeIdValue),
+            "节点编号超出范围(1..63): {nodeIdValue}"
+        );
+        ((selfNodeInfo.kind.ordinal() & 0x7) << 7)
+            | ((saltValue & 0x1) << 6)
+            | (nodeIdValue & 0x3f)
     }
 
     pub fn new_chat_id(&self) -> i64 {
@@ -41,11 +46,11 @@ impl IdService {
     }
 
     pub async fn new_player_id(&self) -> Result<PlayerId> {
-        let seq = Db::global()
+        let sequenceValue = Db::global()
             .db_global
             .inc(DbGlobal::ID, SeqType::Player.field_path(), 1)
             .await?;
-        Ok(PlayerId::gen_player_id(seq, GlobalDb::code()))
+        Ok(PlayerId::gen_player_id(sequenceValue, GlobalDb::code()))
     }
 
     pub async fn new_gomoku_room_id(&self) -> Result<i64> {

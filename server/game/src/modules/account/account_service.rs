@@ -1,59 +1,116 @@
-use crate::client_message::PlayerRequestRegistry;
 use crate::modules::account::actor::{AccountActor, AccountActorId, AccountActorState};
-use crate::modules::account::handler::{AccountLoginHandler, SectorListHandler};
 use crate::modules::account::manager::AccountManager;
-use crate::modules::session::actor::SessionActor;
-use anyhow::Result;
 use async_trait::async_trait;
 use common::actor::ActorManager;
 use common::di::{Inject, Injectable};
-use common::proto::proto::{AccountLoginReq, LogoutReason, PlayerLoginReq, SectorListReq};
+use common::proto::proto::{ErrorCode, LogoutReason, PlayerLoginReq, SectorListReq};
 use common::proto::rpc::{
-    AccountClientMsgAsk, AccountHeartbeatAsk, AccountLoginAnswer, AccountLoginAsk,
-    AccountLogoutAnswer, AccountLogoutAsk, GameKickAccountAnswer, GameKickAccountAsk,
+    AccountClientMsgAnswer, AccountClientMsgAsk, AccountHeartbeatAsk, AccountLoginAnswer,
+    AccountLoginAsk, AccountLogoutAnswer, AccountLogoutAsk, ActorAnswer, GameKickAccountAnswer,
+    GameKickAccountAsk,
 };
 use common::service::{Service, ServiceOrder};
 
 /*
- 功能：账号领域对外唯一服务入口。
+ 功能：Game 账号领域的唯一对外服务入口，全部跨 Actor 通信采用 Protobuf（对齐 SimpleKtActor AccountService）。
  */
 #[derive(Default, Injectable)]
 pub struct AccountService {
-    // 玩家请求注册表：启动时注册账号登录与区服列表协议处理器
-    #[inject]
-    request_registry: Inject<PlayerRequestRegistry>,
     // 账号核心管理器：处理跨服 MongoDB 原子占位、互踢、登出与选服逻辑
     #[inject]
     account_manager: Inject<AccountManager>,
-    // 账号登录协议处理器：注册至会话阶段请求分发中心
-    #[inject]
-    account_login_handler: Inject<AccountLoginHandler>,
-    // 区服列表协议处理器：注册至账号阶段请求分发中心
-    #[inject]
-    sector_list_handler: Inject<SectorListHandler>,
 }
 
 impl AccountService {
-    /// 处理客户端账号登录请求
-    pub async fn handle_account_login(
+    /******************* 跨 Actor 投递与调用接口 *******************/
+
+    /// 调用 AccountActor 执行账号登录原子占位与跨服互踢
+    pub async fn call_account_actor_login(
         &self,
-        sessionActor: &mut SessionActor,
-        accountLoginReq: AccountLoginReq,
-    ) {
-        self.account_manager
-            .handle_account_login(sessionActor, accountLoginReq)
+        accountLoginAsk: AccountLoginAsk,
+    ) -> AccountLoginAnswer {
+        let accountActorId = AccountActorId(accountLoginAsk.account_id.clone());
+        ActorManager::global()
+            .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLoginAsk)
+            .await
+            .unwrap_or_else(|| AccountLoginAnswer {
+                ok: false,
+                error_code: ErrorCode::ErrServerBusy as i32,
+                message: "账号服务暂不可用".to_string(),
+            })
+    }
+
+    /// 调用 AccountActor 执行账号断线或正常登出清理
+    pub async fn call_account_actor_logout(
+        &self,
+        accountLogoutAsk: AccountLogoutAsk,
+    ) -> AccountLogoutAnswer {
+        let accountActorId = AccountActorId(accountLogoutAsk.account_id.clone());
+        ActorManager::global()
+            .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, accountLogoutAsk)
+            .await
+            .unwrap_or(AccountLogoutAnswer { ok: false })
+    }
+
+    /// 调用 AccountActor 执行跨 Game 互踢旧在线账号
+    pub async fn call_account_actor_kick(
+        &self,
+        gameKickAccountAsk: GameKickAccountAsk,
+    ) -> GameKickAccountAnswer {
+        let accountActorId = AccountActorId(gameKickAccountAsk.account_id.clone());
+        ActorManager::global()
+            .call_proto::<AccountActorId, AccountActorState, _, _>(
+                accountActorId,
+                gameKickAccountAsk,
+            )
+            .await
+            .unwrap_or(GameKickAccountAnswer { ok: false })
+    }
+
+    /// 停服时优雅关闭本节点全部在线 AccountActor 并等待玩家落库完成
+    pub async fn call_all_account_actor_shutdown(&self) {
+        ActorManager::global()
+            .finalize_proto::<AccountActorId, AccountActorState, _>(GameKickAccountAsk {
+                account_id: String::new(),
+                reason: LogoutReason::LogoutServerShutdown as i32,
+                message: "游戏服务器正在关闭维护".to_string(),
+            })
             .await;
     }
+
+    /// 异步投递客户端上行消息至 AccountActor 并路由至选服或 PlayerActor
+    pub fn post_account_actor_client_msg(
+        &self,
+        accountClientMessageAsk: AccountClientMsgAsk,
+    ) -> AccountClientMsgAnswer {
+        let accountActorId = AccountActorId(accountClientMessageAsk.account_id.clone());
+        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
+            accountActorId,
+            accountClientMessageAsk,
+        );
+        AccountClientMsgAnswer { ok: true }
+    }
+
+    /// 收到已登录会话的心跳时，异步投递至对应 AccountActor 转发给在线 PlayerActor
+    pub fn post_account_actor_heartbeat(&self, accountId: String, sessionId: i64) {
+        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
+            AccountActorId(accountId),
+            AccountHeartbeatAsk {
+                session_id: sessionId,
+            },
+        );
+    }
+
+    /******************* AccountActor 邮箱内处理入口 *******************/
 
     /// 处理获取区服列表请求
     pub async fn handle_sector_list(
         &self,
         accountActor: &mut AccountActor,
-        sessionId: i64,
-        sectorListReq: SectorListReq,
+        sectorListRequest: SectorListReq,
     ) {
         self.account_manager
-            .handle_sector_list(accountActor, sessionId, sectorListReq)
+            .handle_sector_list(accountActor, sectorListRequest)
             .await;
     }
 
@@ -61,96 +118,67 @@ impl AccountService {
     pub async fn handle_player_login(
         &self,
         accountActor: &mut AccountActor,
-        sessionId: i64,
-        playerLoginReq: PlayerLoginReq,
+        playerLoginRequest: PlayerLoginReq,
     ) {
         self.account_manager
-            .handle_player_login(accountActor, sessionId, playerLoginReq)
+            .handle_player_login(accountActor, playerLoginRequest)
             .await;
     }
 
-    pub async fn login(
+    /// 在 AccountActor 邮箱内执行账号原子占位与互踢
+    pub async fn handle_login(
         &self,
-        accountId: String,
-        loginName: String,
-        sessionId: i64,
-    ) -> Option<AccountLoginAnswer> {
-        ActorManager::global()
-            .call_proto::<AccountActorId, AccountActorState, _, _>(
-                AccountActorId(accountId.clone()),
-                AccountLoginAsk {
-                    account_id: accountId,
-                    login_name: loginName,
-                    session_id: sessionId,
-                },
-            )
+        accountActor: &mut AccountActor,
+        accountLoginAsk: AccountLoginAsk,
+        spawning: bool,
+    ) -> Result<AccountLoginAnswer, String> {
+        self.account_manager
+            .handle_login(accountActor, accountLoginAsk, spawning)
             .await
     }
 
-    pub async fn kick_account(
+    /// 在 AccountActor 邮箱内响应跨服互踢或停服广播
+    pub async fn handle_kick(
         &self,
-        kickAccountAsk: GameKickAccountAsk,
-    ) -> Option<GameKickAccountAnswer> {
-        let accountActorId = AccountActorId(kickAccountAsk.account_id.clone());
-        ActorManager::global()
-            .call_proto::<AccountActorId, AccountActorState, _, _>(accountActorId, kickAccountAsk)
+        accountActor: &mut AccountActor,
+        gameKickAccountAsk: GameKickAccountAsk,
+    ) -> Result<GameKickAccountAnswer, String> {
+        self.account_manager
+            .handle_kick(accountActor, gameKickAccountAsk)
             .await
     }
 
-    pub fn post_logout(&self, accountId: String, sessionId: i64, logoutReason: LogoutReason) {
-        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
-            AccountActorId(accountId.clone()),
-            AccountLogoutAsk {
-                account_id: accountId,
-                session_id: sessionId,
-                reason: logoutReason as i32,
-            },
-        );
-    }
-
-    pub async fn call_logout(
+    /// 在 AccountActor 邮箱内响应会话断开并释放账号占位
+    pub async fn handle_logout(
         &self,
-        accountId: String,
-        sessionId: i64,
-        logoutReason: LogoutReason,
-    ) -> Option<AccountLogoutAnswer> {
-        ActorManager::global()
-            .call_proto::<AccountActorId, AccountActorState, _, _>(
-                AccountActorId(accountId.clone()),
-                AccountLogoutAsk {
-                    account_id: accountId,
-                    session_id: sessionId,
-                    reason: logoutReason as i32,
-                },
-            )
+        accountActor: &mut AccountActor,
+        accountLogoutAsk: AccountLogoutAsk,
+    ) -> Result<AccountLogoutAnswer, String> {
+        self.account_manager
+            .handle_logout(accountActor, accountLogoutAsk)
             .await
     }
 
-    pub fn post_client_msg(
+    /// 在 AccountActor 邮箱内分发账号与角色阶段客户端请求
+    pub async fn handle_client_msg(
         &self,
-        accountId: String,
-        sessionId: i64,
-        msgId: i32,
-        body: Vec<u8>,
-    ) {
-        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
-            AccountActorId(accountId.clone()),
-            AccountClientMsgAsk {
-                account_id: accountId,
-                session_id: sessionId,
-                msg_id: msgId,
-                body,
-            },
-        );
+        accountActor: &mut AccountActor,
+        accountClientMessageAsk: AccountClientMsgAsk,
+    ) -> Result<AccountClientMsgAnswer, String> {
+        self.account_manager
+            .handle_client_msg(accountActor, accountClientMessageAsk)
+            .await
     }
 
-    pub fn post_heartbeat(&self, accountId: String, sessionId: i64) {
-        ActorManager::global().post_proto::<AccountActorId, AccountActorState, _>(
-            AccountActorId(accountId),
-            AccountHeartbeatAsk {
-                session_id: sessionId,
-            },
-        );
+    /// 在 AccountActor 邮箱内校验会话并将心跳转发给在线 PlayerActor
+    pub async fn handle_heartbeat(
+        &self,
+        accountActor: &mut AccountActor,
+        accountHeartbeatAsk: AccountHeartbeatAsk,
+    ) -> Result<ActorAnswer, String> {
+        self.account_manager
+            .handle_heartbeat(accountActor, accountHeartbeatAsk)
+            .await
     }
 }
 
@@ -162,13 +190,5 @@ impl Service for AccountService {
 
     fn order(&self) -> ServiceOrder {
         ServiceOrder::Core
-    }
-
-    async fn on_init(&self) -> Result<()> {
-        self.request_registry
-            .register_session(self.account_login_handler.arc());
-        self.request_registry
-            .register_account(self.sector_list_handler.arc());
-        Ok(())
     }
 }

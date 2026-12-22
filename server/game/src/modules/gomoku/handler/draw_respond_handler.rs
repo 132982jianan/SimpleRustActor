@@ -20,10 +20,10 @@ impl PlayerRequestHandler<GomokuDrawRespondReq> for GomokuDrawRespondHandler {
     async fn handle_request(
         &self,
         playerActor: &mut PlayerActor,
-        gomokuDrawRespondReq: GomokuDrawRespondReq,
+        gomokuDrawRespondRequest: GomokuDrawRespondReq,
     ) {
         self.gomoku_service
-            .handle_draw_respond(playerActor, gomokuDrawRespondReq)
+            .handle_draw_respond(playerActor, gomokuDrawRespondRequest)
             .await;
     }
 }

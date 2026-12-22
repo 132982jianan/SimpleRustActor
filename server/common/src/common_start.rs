@@ -24,24 +24,24 @@ pub struct CommonStart;
 impl CommonStart {
     /// 一屏注册全部公共基础设施与 Luban 配置模块至 DI 容器
     pub fn register_common_beans(container: &Container) {
-        let config_service = Arc::new(ConfigService::new());
-        let global_cfg = Arc::new(GlobalConfigModule::new());
-        let shop_cfg = Arc::new(ShopConfigModule::new());
-        let rank_cfg = Arc::new(RankConfigModule::new());
-        let room_cfg = Arc::new(RoomConfigModule::new());
+        let configService = Arc::new(ConfigService::new());
+        let globalConfigModule = Arc::new(GlobalConfigModule::new());
+        let shopConfigModule = Arc::new(ShopConfigModule::new());
+        let rankConfigModule = Arc::new(RankConfigModule::new());
+        let roomConfigModule = Arc::new(RoomConfigModule::new());
 
-        config_service.register_module(global_cfg.clone());
-        config_service.register_module(shop_cfg.clone());
-        config_service.register_module(rank_cfg.clone());
-        config_service.register_module(room_cfg.clone());
+        configService.register_module(globalConfigModule.clone());
+        configService.register_module(shopConfigModule.clone());
+        configService.register_module(rankConfigModule.clone());
+        configService.register_module(roomConfigModule.clone());
 
         container
             ////////// 策划配置模块（5）//////////
-            .provide_raw_service(config_service)
-            .provide_raw(global_cfg)
-            .provide_raw(shop_cfg)
-            .provide_raw(rank_cfg)
-            .provide_raw(room_cfg)
+            .provide_raw_service(configService)
+            .provide_raw(globalConfigModule)
+            .provide_raw(shopConfigModule)
+            .provide_raw(rankConfigModule)
+            .provide_raw(roomConfigModule)
             ////////// 公共核心服务（4）//////////
             .provide_raw_service(Arc::new(EventService::new()))
             .provide_raw_service(Arc::new(GameTimeService::new()))
@@ -50,17 +50,17 @@ impl CommonStart {
     }
 
     /// 执行节点启动前 9 步公共初始化（第 10 步接入层与注册由各节点 XxxStart 衔接）
-    pub async fn start_base(kind: NodeKind, node_id: NodeId) -> Result<()> {
+    pub async fn start_base(nodeKind: NodeKind, nodeId: NodeId) -> Result<()> {
         let container = Container::global();
 
         // Step 1: 节点身份 + 日志初始化
-        NodeContext::init_identity(kind, node_id);
+        NodeContext::init_identity(nodeKind, nodeId);
         init_logging(NodeContext::process_name());
         info!(
             "=== 启动节点 {} (kind={}, id={}) ===",
             NodeContext::process_name(),
-            kind,
-            node_id
+            nodeKind,
+            nodeId
         );
 
         // Step 2: DI 全量自动依赖注入 + 三阶段生命周期 init（含事件订阅与协议注册校验）
@@ -71,10 +71,10 @@ impl CommonStart {
 
         // Step 4: 加载 Luban 策划表 + net.yml -> NodeContext::init_node_info
         container.must_get::<ConfigService>().load().await?;
-        let net_cfg = ConfigLoader::load_net_config().await?;
-        let node_info = net_cfg.build_node_info(kind, node_id);
-        info!("当前节点网络信息: {:?}", node_info);
-        NodeContext::init_node_info(node_info);
+        let netConfig = ConfigLoader::load_net_config().await?;
+        let nodeInfo = netConfig.build_node_info(nodeKind, nodeId);
+        info!("当前节点网络信息: {:?}", nodeInfo);
+        NodeContext::init_node_info(nodeInfo);
 
         // Step 5: MongoDB 连接与集合索引建立
         Mongo::init().await?;
