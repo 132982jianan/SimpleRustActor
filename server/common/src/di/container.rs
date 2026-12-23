@@ -165,6 +165,21 @@ impl Container {
     pub fn actor_handlers(&self) -> Vec<Arc<dyn ActorHandler>> {
         self.actor_handlers.read().unwrap().clone()
     }
+
+    /// 返回当前 DI 容器已注册的全部单例 Bean 总数
+    pub fn bean_count(&self) -> usize {
+        self.type_map.len()
+    }
+
+    /// 返回当前 DI 容器托管的生命周期 Service 总数
+    pub fn service_count(&self) -> usize {
+        self.services.read().unwrap().len()
+    }
+
+    /// 返回当前 DI 容器注册的 ActorHandler 总数
+    pub fn actor_handler_count(&self) -> usize {
+        self.actor_handlers.read().unwrap().len()
+    }
 }
 
 impl Default for Container {

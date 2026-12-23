@@ -43,6 +43,7 @@ impl RoomStart {
 
         rpcServer.mark_ready().await;
         NacosClient::global().register_current_node().await?;
+        CommonStart::log_node_started();
 
         shutdownSignal.await;
 

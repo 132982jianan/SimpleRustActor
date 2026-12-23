@@ -95,6 +95,10 @@ impl NacosClient {
         Ok(nacosClient)
     }
 
+    pub fn server_addr(&self) -> String {
+        self.config.server_addr()
+    }
+
     pub fn group(&self) -> &str {
         &self.config.group
     }
