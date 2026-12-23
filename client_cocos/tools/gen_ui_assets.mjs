@@ -1299,7 +1299,7 @@ function buildBootScene() {
       _children: [{ __id__: 2 }],
       _active: true,
       _components: [],
-      _prefab: null,
+      _prefab: { __id__: 16 },
       autoReleaseAssets: false,
       _globals: { __id__: 9 },
       _id: FIXED_UUIDS.BootScene,
@@ -1466,7 +1466,7 @@ function buildBootScene() {
     {
       __type__: 'cc.FogInfo',
       _type: 0,
-      _fogColor: { __type__: 'cc.Color', r: 200, g: 200, b: 200, a: 255 },
+      _fogColor: { __type__: 'cc.Color', r: 225, g: 225, b: 225, a: 255 },
       _enabled: false,
       _fogDensity: 0.3,
       _fogStart: 0.5,
@@ -1487,6 +1487,10 @@ function buildBootScene() {
       __type__: 'cc.SkinInfo',
       _enabled: false,
       _scale: 5,
+    },
+    {
+      __type__: 'cc.PrefabInfo',
+      fileId: FIXED_UUIDS.BootScene,
     },
   ];
 }
@@ -1554,7 +1558,7 @@ function main() {
   const bootScenePath = path.join(SCENES_DIR, 'Boot.scene');
   writeJson(bootScenePath, buildBootScene());
   writeJson(`${bootScenePath}.meta`, {
-    ver: '1.1.27',
+    ver: '1.1.50',
     importer: 'scene',
     imported: true,
     uuid: FIXED_UUIDS.BootScene,

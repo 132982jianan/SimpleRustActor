@@ -20,7 +20,9 @@
     ],
     "_active": true,
     "_components": [],
-    "_prefab": null,
+    "_prefab": {
+      "__id__": 16
+    },
     "autoReleaseAssets": false,
     "_globals": {
       "__id__": 9
@@ -353,9 +355,9 @@
     "_type": 0,
     "_fogColor": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 200,
-      "b": 200,
+      "r": 225,
+      "g": 225,
+      "b": 225,
       "a": 255
     },
     "_enabled": false,
@@ -388,5 +390,9 @@
     "__type__": "cc.SkinInfo",
     "_enabled": false,
     "_scale": 5
+  },
+  {
+    "__type__": "cc.PrefabInfo",
+    "fileId": "8b1c4a90-2e6f-4d7a-9c31-000000000001"
   }
 ]
