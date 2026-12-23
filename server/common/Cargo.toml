@@ -41,7 +41,6 @@ bytes.workspace = true
 sysinfo.workspace = true
 reqwest.workspace = true
 uuid.workspace = true
-cfg.workspace = true
 di_macros.workspace = true
 
 [build-dependencies]

@@ -1,3 +1,4 @@
+use crate::cfg;
 use crate::modules::config::ConfigModule;
 use crate::proto::proto::RankType;
 use anyhow::{ensure, Result};

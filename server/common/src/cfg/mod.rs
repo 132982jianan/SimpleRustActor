@@ -10,7 +10,7 @@
 #![allow(non_snake_case, unused_imports, dead_code, unused_variables)]
 
 pub mod prelude{
-    pub use crate::*;
+    pub use crate::cfg::*;
 }
 
 #[derive(Debug)]
@@ -35,17 +35,17 @@ impl std::fmt::Display for LubanError {
 }
 
 pub struct Tables {
-    pub TbGlobalConfig: std::sync::Arc<crate::TbGlobalConfig>,
-    pub TbRankConfig: std::sync::Arc<crate::TbRankConfig>,
-    pub TbShopConfig: std::sync::Arc<crate::TbShopConfig>,
+    pub TbGlobalConfig: std::sync::Arc<crate::cfg::TbGlobalConfig>,
+    pub TbRankConfig: std::sync::Arc<crate::cfg::TbRankConfig>,
+    pub TbShopConfig: std::sync::Arc<crate::cfg::TbShopConfig>,
 }
 
 impl Tables {
     pub fn new<T: Fn(&str) -> Result<serde_json::Value, LubanError>>(loader: T) -> Result<Tables, LubanError> {
         Ok(Tables {
-            TbGlobalConfig: crate::TbGlobalConfig::new(&loader("tbglobalconfig")?)?,
-            TbRankConfig: crate::TbRankConfig::new(&loader("tbrankconfig")?)?,
-            TbShopConfig: crate::TbShopConfig::new(&loader("tbshopconfig")?)?,
+            TbGlobalConfig: crate::cfg::TbGlobalConfig::new(&loader("tbglobalconfig")?)?,
+            TbRankConfig: crate::cfg::TbRankConfig::new(&loader("tbrankconfig")?)?,
+            TbShopConfig: crate::cfg::TbShopConfig::new(&loader("tbshopconfig")?)?,
         })
     }
 }
@@ -171,7 +171,7 @@ impl ShopConfig{
 ///全局常量竖表配置
 #[derive(Debug)]
 pub struct TbGlobalConfig {
-    pub data: crate::GlobalConfig,
+    pub data: crate::cfg::GlobalConfig,
 }
 
 impl TbGlobalConfig {
@@ -179,7 +179,7 @@ impl TbGlobalConfig {
         let json = json.as_array().unwrap();
         let n = json.len();
         if n != 1 { return Err(LubanError::Table(format!("table mode=one, but size != 1"))); }
-        let data = crate::GlobalConfig::new(&json[0])?;
+        let data = crate::cfg::GlobalConfig::new(&json[0])?;
         Ok(std::sync::Arc::new(TbGlobalConfig { data }))
     }
 }
@@ -188,17 +188,17 @@ impl TbGlobalConfig {
 ///排行榜配置表
 #[derive(Debug)]
 pub struct TbRankConfig {
-    pub data_list: Vec<std::sync::Arc<crate::RankConfig>>,
-    pub data_map: std::collections::HashMap<i32, std::sync::Arc<crate::RankConfig>>,
+    pub data_list: Vec<std::sync::Arc<crate::cfg::RankConfig>>,
+    pub data_map: std::collections::HashMap<i32, std::sync::Arc<crate::cfg::RankConfig>>,
 }
 
 impl TbRankConfig {
     pub fn new(json: &serde_json::Value) -> Result<std::sync::Arc<TbRankConfig>, LubanError> {
-        let mut data_map: std::collections::HashMap<i32, std::sync::Arc<crate::RankConfig>> = Default::default();
-        let mut data_list: Vec<std::sync::Arc<crate::RankConfig>> = vec![];
+        let mut data_map: std::collections::HashMap<i32, std::sync::Arc<crate::cfg::RankConfig>> = Default::default();
+        let mut data_list: Vec<std::sync::Arc<crate::cfg::RankConfig>> = vec![];
 
         for x in json.as_array().unwrap() {
-            let row = std::sync::Arc::new(crate::RankConfig::new(&x)?);
+            let row = std::sync::Arc::new(crate::cfg::RankConfig::new(&x)?);
             data_list.push(row.clone());
             data_map.insert(row.rankId.clone(), row.clone());
         }
@@ -206,7 +206,7 @@ impl TbRankConfig {
         Ok(std::sync::Arc::new(TbRankConfig { data_map, data_list }))
     }
 
-    pub fn get<Q>(&self, key: &Q) -> Option<std::sync::Arc<crate::RankConfig>>
+    pub fn get<Q>(&self, key: &Q) -> Option<std::sync::Arc<crate::cfg::RankConfig>>
     where
         i32: std::borrow::Borrow<Q>,
         Q: std::hash::Hash + Eq + ?Sized,
@@ -220,7 +220,7 @@ where
     i32: std::borrow::Borrow<Q>,
     Q: std::hash::Hash + Eq + ?Sized,
 {
-    type Output = std::sync::Arc<crate::RankConfig>;
+    type Output = std::sync::Arc<crate::cfg::RankConfig>;
 
     fn index(&self, index: &Q) -> &Self::Output {
         self.data_map.get(index).unwrap()
@@ -231,17 +231,17 @@ where
 ///棋亭商城商品配置表
 #[derive(Debug)]
 pub struct TbShopConfig {
-    pub data_list: Vec<std::sync::Arc<crate::ShopConfig>>,
-    pub data_map: std::collections::HashMap<i32, std::sync::Arc<crate::ShopConfig>>,
+    pub data_list: Vec<std::sync::Arc<crate::cfg::ShopConfig>>,
+    pub data_map: std::collections::HashMap<i32, std::sync::Arc<crate::cfg::ShopConfig>>,
 }
 
 impl TbShopConfig {
     pub fn new(json: &serde_json::Value) -> Result<std::sync::Arc<TbShopConfig>, LubanError> {
-        let mut data_map: std::collections::HashMap<i32, std::sync::Arc<crate::ShopConfig>> = Default::default();
-        let mut data_list: Vec<std::sync::Arc<crate::ShopConfig>> = vec![];
+        let mut data_map: std::collections::HashMap<i32, std::sync::Arc<crate::cfg::ShopConfig>> = Default::default();
+        let mut data_list: Vec<std::sync::Arc<crate::cfg::ShopConfig>> = vec![];
 
         for x in json.as_array().unwrap() {
-            let row = std::sync::Arc::new(crate::ShopConfig::new(&x)?);
+            let row = std::sync::Arc::new(crate::cfg::ShopConfig::new(&x)?);
             data_list.push(row.clone());
             data_map.insert(row.shopId.clone(), row.clone());
         }
@@ -249,7 +249,7 @@ impl TbShopConfig {
         Ok(std::sync::Arc::new(TbShopConfig { data_map, data_list }))
     }
 
-    pub fn get<Q>(&self, key: &Q) -> Option<std::sync::Arc<crate::ShopConfig>>
+    pub fn get<Q>(&self, key: &Q) -> Option<std::sync::Arc<crate::cfg::ShopConfig>>
     where
         i32: std::borrow::Borrow<Q>,
         Q: std::hash::Hash + Eq + ?Sized,
@@ -263,7 +263,7 @@ where
     i32: std::borrow::Borrow<Q>,
     Q: std::hash::Hash + Eq + ?Sized,
 {
-    type Output = std::sync::Arc<crate::ShopConfig>;
+    type Output = std::sync::Arc<crate::cfg::ShopConfig>;
 
     fn index(&self, index: &Q) -> &Self::Output {
         self.data_map.get(index).unwrap()

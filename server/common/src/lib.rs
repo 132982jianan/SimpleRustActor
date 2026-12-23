@@ -3,6 +3,7 @@
 extern crate self as common;
 
 pub mod actor;
+pub mod cfg;
 pub mod common_start;
 pub mod config;
 pub mod context;

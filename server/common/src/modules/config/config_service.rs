@@ -1,3 +1,4 @@
+use crate::cfg;
 use crate::di::{Inject, Injectable};
 use crate::modules::config::{ConfigManager, ConfigModule};
 use crate::service::{Service, ServiceOrder};
