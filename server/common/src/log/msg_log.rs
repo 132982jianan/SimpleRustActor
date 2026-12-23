@@ -43,17 +43,19 @@ impl MsgLog {
         requestPath: &str,
         statusCode: u16,
         costMillis: u128,
-        bodyText: &str,
+        requestBodyText: &str,
+        responseBodyText: &str,
     ) {
         info!(
             target: "http_msg",
-            "[HTTP] origin={} {} {} status={} cost={}ms body={}",
+            "[HTTP] origin={} {} {} status={} cost={}ms req={} resp={}",
             current_origin(),
             httpMethod,
             requestPath,
             statusCode,
             costMillis,
-            Self::truncate(bodyText)
+            Self::truncate(requestBodyText),
+            Self::truncate(responseBodyText)
         );
     }
 
@@ -62,16 +64,18 @@ impl MsgLog {
         requestPath: &str,
         statusCode: u16,
         costMillis: u128,
+        requestBodyText: &str,
         errorText: &str,
     ) {
         warn!(
             target: "http_msg",
-            "[HTTP-ERR] origin={} {} {} status={} cost={}ms err={}",
+            "[HTTP-ERR] origin={} {} {} status={} cost={}ms req={} err={}",
             current_origin(),
             httpMethod,
             requestPath,
             statusCode,
             costMillis,
+            Self::truncate(requestBodyText),
             Self::truncate(errorText)
         );
     }
