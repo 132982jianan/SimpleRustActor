@@ -113,6 +113,6 @@ if errorlevel 1 (
 echo [protobuf] 导出完成:
 echo   Vue       : %OUT_DIR%\game_proto.js ^& game_proto.d.ts
 echo   UnityLua  : %UNITY_PROTO_OUT%\game_proto.pb.bytes ^& ProtoDefs.lua
-echo   Cocos     : %COCOS_PROTO_OUT%\game_proto.js ^& game_proto.d.ts
+echo   Cocos     : %COCOS_PROTO_OUT%\game_proto.ts ^& game_proto_raw.ts ^& game_proto_types.d.ts
 echo   HybridCLR : %UNITY_HYBRIDCLR_PROTO_OUT%\ProtoModels.cs ^& ProtoMsgRegistry.cs
 endlocal

@@ -1041,7 +1041,7 @@ function buildGomokuRoomUIPrefab() {
   void hintCard;
 
   // 中间 15×15 棋盘框架
-  const boardFrame = b.addPanel(body, 'BoardFrame', { w: 590, h: 590, x: -40, y: 0, color: COLORS.BgSlateCard, alpha: 245 });
+  const boardFrame = b.addPanel(body, 'BoardFrame', { w: 576, h: 576, x: -40, y: 0, color: '#9A6E31', alpha: 255 });
   const boardArea = b.addPanel(boardFrame, 'BoardArea', {
     w: 560, h: 560, x: 0, y: 0, sprite: SPRITE_FRAMES.GobanBoard15, color: '#FFFFFF', alpha: 255, spriteType: 0,
   });
@@ -1075,10 +1075,11 @@ function buildDrawOfferModalPrefab() {
   const b = new PrefabBuilder('DrawOfferModalUI');
   const cover = b.addPanel(b.rootNodeId, 'Cover', {
     w: 1280, h: 720, widgetStretch: true, blockInput: true,
-    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 170, spriteType: 0,
+    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 215, spriteType: 0,
   });
 
-  const dialog = b.addPanel(cover, 'Dialog', { w: 460, h: 240, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 250 });
+  b.addPanel(cover, 'DialogBorder', { w: 464, h: 244, x: 0, y: 0, color: '#B47B1B', alpha: 220 });
+  const dialog = b.addPanel(cover, 'Dialog', { w: 460, h: 240, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 255 });
   b.addLabelNode(dialog, 'TitleLabel', '对手请求和棋', {
     w: 400, h: 40, x: 0, y: 74, fontSize: 24, color: COLORS.AccentGoldLight, bold: true,
   });
@@ -1100,10 +1101,11 @@ function buildGameOverModalPrefab() {
   const b = new PrefabBuilder('GameOverModalUI');
   const cover = b.addPanel(b.rootNodeId, 'Cover', {
     w: 1280, h: 720, widgetStretch: true, blockInput: true,
-    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 180, spriteType: 0,
+    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 215, spriteType: 0,
   });
 
-  const dialog = b.addPanel(cover, 'Dialog', { w: 620, h: 410, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 252 });
+  b.addPanel(cover, 'DialogBorder', { w: 624, h: 414, x: 0, y: 0, color: '#B47B1B', alpha: 220 });
+  const dialog = b.addPanel(cover, 'Dialog', { w: 620, h: 410, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 255 });
   b.addLabelNode(dialog, 'TitleLabel', '对局结束', {
     w: 560, h: 46, x: 0, y: 154, fontSize: 30, color: COLORS.AccentGoldLight, bold: true,
   });
@@ -1112,7 +1114,7 @@ function buildGameOverModalPrefab() {
   });
 
   const detailsList = b.addPanel(dialog, 'DetailsList', {
-    w: 560, h: 190, x: 0, y: -12, color: COLORS.BgDeepSlate, alpha: 230,
+    w: 560, h: 190, x: 0, y: -12, color: COLORS.BgDeepSlate, alpha: 255,
   });
   b.addLayout(detailsList, { layoutType: 2, resizeMode: 0, spacingY: 10, padT: 14, padB: 14 });
 
@@ -1127,10 +1129,11 @@ function buildShopModalPrefab() {
   const b = new PrefabBuilder('ShopModalUI');
   const cover = b.addPanel(b.rootNodeId, 'Cover', {
     w: 1280, h: 720, widgetStretch: true, blockInput: true,
-    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 175, spriteType: 0,
+    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 215, spriteType: 0,
   });
 
-  const dialog = b.addPanel(cover, 'Dialog', { w: 860, h: 580, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 252 });
+  b.addPanel(cover, 'DialogBorder', { w: 864, h: 584, x: 0, y: 0, color: '#B47B1B', alpha: 220 });
+  const dialog = b.addPanel(cover, 'Dialog', { w: 860, h: 580, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 255 });
   const header = b.createNode(dialog, 'Header', { w: 810, h: 64, x: 0, y: 248 });
   b.addLabelNode(header, 'TitleLabel', '棋亭商城', {
     w: 220, h: 40, x: -290, y: 6, fontSize: 26, color: COLORS.AccentGoldLight, bold: true, hAlign: 0,
@@ -1143,7 +1146,7 @@ function buildShopModalPrefab() {
   });
 
   b.addScrollView(dialog, 'ItemsScroll', {
-    w: 812, h: 472, x: 0, y: -32, bgColor: COLORS.BgDeepSlate, bgAlpha: 220, spacingY: 12, padT: 12, padB: 12,
+    w: 812, h: 472, x: 0, y: -32, bgColor: COLORS.BgDeepSlate, bgAlpha: 255, spacingY: 12, padT: 12, padB: 12,
   });
 
   return b.build();
@@ -1153,10 +1156,11 @@ function buildRankModalPrefab() {
   const b = new PrefabBuilder('RankModalUI');
   const cover = b.addPanel(b.rootNodeId, 'Cover', {
     w: 1280, h: 720, widgetStretch: true, blockInput: true,
-    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 175, spriteType: 0,
+    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 215, spriteType: 0,
   });
 
-  const dialog = b.addPanel(cover, 'Dialog', { w: 840, h: 600, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 252 });
+  b.addPanel(cover, 'DialogBorder', { w: 844, h: 604, x: 0, y: 0, color: '#B47B1B', alpha: 220 });
+  const dialog = b.addPanel(cover, 'Dialog', { w: 840, h: 600, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 255 });
   const header = b.createNode(dialog, 'Header', { w: 790, h: 64, x: 0, y: 258 });
   b.addLabelNode(header, 'TitleLabel', '全服双维度排行榜', {
     w: 260, h: 38, x: -260, y: 8, fontSize: 25, color: COLORS.AccentJade, bold: true, hAlign: 0,
@@ -1176,13 +1180,13 @@ function buildRankModalPrefab() {
     w: 180, h: 40, x: -104, y: 0, bgColor: COLORS.BgSlateHover, textColor: COLORS.TextPrimary, fontSize: 16,
   });
 
-  const myRankBar = b.addPanel(dialog, 'MyRankBar', { w: 790, h: 44, x: 0, y: 148, color: COLORS.BgSlateHover, alpha: 245 });
+  const myRankBar = b.addPanel(dialog, 'MyRankBar', { w: 790, h: 44, x: 0, y: 148, color: COLORS.BgSlateHover, alpha: 255 });
   b.addLabelNode(myRankBar, 'MyRankLabel', '我的排名：未上榜', {
     w: 750, h: 34, x: 0, y: 0, fontSize: 16, color: COLORS.AccentGoldLight, bold: true, hAlign: 0,
   });
 
   b.addScrollView(dialog, 'RankScroll', {
-    w: 790, h: 398, x: 0, y: -84, bgColor: COLORS.BgDeepSlate, bgAlpha: 220, spacingY: 8, padT: 8, padB: 8,
+    w: 790, h: 398, x: 0, y: -84, bgColor: COLORS.BgDeepSlate, bgAlpha: 255, spacingY: 8, padT: 8, padB: 8,
   });
 
   return b.build();
@@ -1192,13 +1196,14 @@ function buildReplayModalPrefab() {
   const b = new PrefabBuilder('ReplayModalUI');
   const cover = b.addPanel(b.rootNodeId, 'Cover', {
     w: 1280, h: 720, widgetStretch: true, blockInput: true,
-    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 180, spriteType: 0,
+    sprite: SPRITE_FRAMES.WhiteSquare, color: '#000000', alpha: 215, spriteType: 0,
   });
 
-  const dialog = b.addPanel(cover, 'Dialog', { w: 1120, h: 640, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 252 });
+  b.addPanel(cover, 'DialogBorder', { w: 1124, h: 644, x: 0, y: 0, color: '#B47B1B', alpha: 220 });
+  const dialog = b.addPanel(cover, 'Dialog', { w: 1120, h: 640, x: 0, y: 0, color: COLORS.BgSlateDark, alpha: 255 });
   const header = b.createNode(dialog, 'Header', { w: 1070, h: 56, x: 0, y: 282 });
   b.addLabelNode(header, 'TitleLabel', '72 逻辑小时五子棋棋谱回放', {
-    w: 520, h: 38, x: -270, y: 0, fontSize: 24, color: COLORS.AccentBlue, bold: true, hAlign: 0,
+    w: 520, h: 38, x: -270, y: 0, fontSize: 24, color: COLORS.AccentGoldLight, bold: true, hAlign: 0,
   });
   b.addButton(header, 'CloseBtn', '关闭', {
     w: 92, h: 38, x: 486, y: 0, bgColor: COLORS.BgSlateHover, textColor: COLORS.TextPrimary, fontSize: 15,
@@ -1206,20 +1211,20 @@ function buildReplayModalPrefab() {
 
   const body = b.createNode(dialog, 'Body', { w: 1070, h: 556, x: 0, y: -26 });
 
-  const listPanel = b.addPanel(body, 'ListPanel', { w: 410, h: 546, x: -330, y: 0, color: COLORS.BgDeepSlate, alpha: 230 });
+  const listPanel = b.addPanel(body, 'ListPanel', { w: 410, h: 546, x: -330, y: 0, color: COLORS.BgDeepSlate, alpha: 255 });
   b.addScrollView(listPanel, 'ReplayScroll', {
-    w: 394, h: 530, x: 0, y: 0, spacingY: 8, padT: 8, padB: 8,
+    w: 394, h: 530, x: 0, y: 0, spacingY: 10, padT: 12, padB: 12,
   });
   b.addLabelNode(listPanel, 'EmptyLabel', '暂无近 72 逻辑小时内的终局棋谱', {
     w: 360, h: 60, x: 0, y: 0, fontSize: 15, color: COLORS.TextMuted, active: false,
   });
 
-  const playerPanel = b.addPanel(body, 'PlayerPanel', { w: 636, h: 546, x: 215, y: 0, color: COLORS.BgDeepSlate, alpha: 230 });
-  const boardFrame = b.addPanel(playerPanel, 'BoardFrame', { w: 432, h: 432, x: 0, y: 44, color: COLORS.BgSlateCard, alpha: 245 });
+  const playerPanel = b.addPanel(body, 'PlayerPanel', { w: 636, h: 546, x: 215, y: 0, color: COLORS.BgDeepSlate, alpha: 255 });
+  const boardFrame = b.addPanel(playerPanel, 'BoardFrame', { w: 432, h: 432, x: 0, y: 44, color: '#9A6E31', alpha: 255 });
   const boardArea = b.addPanel(boardFrame, 'BoardArea', {
-    w: 412, h: 412, x: 0, y: 0, sprite: SPRITE_FRAMES.GobanBoard15, color: '#FFFFFF', alpha: 255, spriteType: 0,
+    w: 422, h: 422, x: 0, y: 0, sprite: SPRITE_FRAMES.GobanBoard15, color: '#FFFFFF', alpha: 255, spriteType: 0,
   });
-  b.createNode(boardArea, 'PieceLayer', { w: 412, h: 412, x: 0, y: 0 });
+  b.createNode(boardArea, 'PieceLayer', { w: 422, h: 422, x: 0, y: 0 });
   b.addPanel(boardArea, 'LastMoveDot', {
     w: 11, h: 11, x: 0, y: 0, sprite: SPRITE_FRAMES.LastMoveDot, color: '#FFFFFF', alpha: 255, spriteType: 0, active: false,
   });

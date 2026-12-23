@@ -204,6 +204,7 @@ export class GomokuRoomUI extends BaseUI implements BoardClickReceiver {
             });
         }
 
+        UIFactory.refreshLayout(content);
         const scroll = this.getScrollView(P.ChatScrollView);
         scroll.scrollToBottom(0.15, false);
     }

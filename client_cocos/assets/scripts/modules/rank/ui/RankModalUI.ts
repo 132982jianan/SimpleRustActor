@@ -136,5 +136,7 @@ export class RankModalUI extends BaseUI {
                 align: Label.HorizontalAlign.RIGHT,
             });
         }
+
+        UIFactory.refreshLayout(content);
     }
 }

@@ -3,6 +3,7 @@ import {
     Color,
     Label,
     Layers,
+    Layout,
     Node,
     Sprite,
     UITransform,
@@ -43,7 +44,8 @@ export interface DynamicCardOptions {
 
 /**
  * 动态列表项构建工厂（仅用于运行时按服务端下发条数动态生成的列表行：房聊/商城/排行/棋谱/结算明细）。
- * 所有静默布局容器仍来自零脚本 Prefab，动态子项一律复用预加载圆角 9-slice 精灵与主题色常量。
+ * 注意：Cocos 3.8.8 中必须先设 sizeMode = CUSTOM 再赋值 spriteFrame 并重设 contentSize，
+ * 否则默认 TRIMMED 模式会把节点尺寸强行覆盖为贴图原尺寸（如 48×48）。
  */
 export class UIFactory {
     public static createCard(parent: Node, opt: DynamicCardOptions): Node {
@@ -52,21 +54,30 @@ export class UIFactory {
         node.setParent(parent);
 
         const tf = node.addComponent(UITransform);
-        tf.setContentSize(opt.width, opt.height);
         tf.setAnchorPoint(opt.anchorX ?? 0.5, opt.anchorY ?? 0.5);
         node.setPosition(opt.x ?? 0, opt.y ?? 0, 0);
 
         const sp = node.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        sp.type = opt.sliced === false ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
         const framePath = opt.spritePath ?? ResPathConst.SpriteRoundedRect;
         const frame = ResourceLoader.getCachedSpriteFrame(framePath);
         if (frame) {
             sp.spriteFrame = frame;
         }
-        sp.type = opt.sliced === false ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
-        sp.sizeMode = Sprite.SizeMode.CUSTOM;
         sp.color = opt.color;
 
+        tf.setContentSize(opt.width, opt.height);
         return node;
+    }
+
+    public static makeCardButton(cardNode: Node, interactable = true): Button {
+        const button = cardNode.getComponent(Button) ?? cardNode.addComponent(Button);
+        button.target = cardNode;
+        button.transition = Button.Transition.SCALE;
+        button.zoomScale = 0.98;
+        button.interactable = interactable;
+        return button;
     }
 
     public static createLabel(parent: Node, opt: DynamicLabelOptions): Label {
@@ -75,8 +86,8 @@ export class UIFactory {
         node.setParent(parent);
 
         const tf = node.addComponent(UITransform);
-        tf.setContentSize(opt.width, opt.height);
         tf.setAnchorPoint(opt.anchorX ?? 0.5, opt.anchorY ?? 0.5);
+        tf.setContentSize(opt.width, opt.height);
         node.setPosition(opt.x ?? 0, opt.y ?? 0, 0);
 
         const label = node.addComponent(Label);
@@ -92,6 +103,7 @@ export class UIFactory {
         label.overflow = opt.overflow ?? Label.Overflow.CLAMP;
         label.enableWrapText = opt.overflow === Label.Overflow.RESIZE_HEIGHT || opt.overflow === Label.Overflow.CLAMP;
 
+        tf.setContentSize(opt.width, opt.height);
         return label;
     }
 
@@ -120,6 +132,7 @@ export class UIFactory {
         });
 
         const button = node.addComponent(Button);
+        button.target = node;
         button.transition = Button.Transition.SCALE;
         button.zoomScale = 0.96;
         button.interactable = interactable;
@@ -138,5 +151,12 @@ export class UIFactory {
         });
 
         return { node, button, label };
+    }
+
+    public static refreshLayout(container: Node): void {
+        const layout = container.getComponent(Layout);
+        if (layout) {
+            layout.updateLayout(true);
+        }
     }
 }

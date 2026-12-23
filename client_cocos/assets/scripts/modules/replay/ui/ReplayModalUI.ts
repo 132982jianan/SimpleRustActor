@@ -45,7 +45,7 @@ export class ReplayModalUI extends BaseUI {
 
     protected onShow(): void {
         const hours = ConfigManager.global().replayRetentionHours;
-        this.getLabel(P.TitleText).string = `近 ${hours} 逻辑小时五子棋棋谱回放`;
+        this.getLabel(P.TitleText).string = `${hours} 逻辑小时五子棋棋谱回放`;
         this.getLabel(P.EmptyListText).string = `暂无近 ${hours} 逻辑小时内的终局棋谱`;
         this.renderList();
         this.renderPlayer();
@@ -89,10 +89,14 @@ export class ReplayModalUI extends BaseUI {
             const isSelected = selectedId === item.replayId;
             const card = UIFactory.createCard(content, {
                 name: `Replay_${item.replayId}`,
-                width: 374,
-                height: 78,
-                color: hexColor(isSelected ? ThemeColorHexConst.BgSlateHover : ThemeColorHexConst.BgSlateCard, 248),
+                width: 368,
+                height: 76,
+                color: hexColor(
+                    isSelected ? ThemeColorHexConst.SelectedCardAmber : ThemeColorHexConst.BgSlateCard,
+                    255,
+                ),
             });
+            UIFactory.makeCardButton(card, true);
 
             const black = item.players.find((p) => p.color === proto.GomokuPieceColor.GomokuPieceBlack)?.nickname || '黑方';
             const white = item.players.find((p) => p.color === proto.GomokuPieceColor.GomokuPieceWhite)?.nickname || '白方';
@@ -102,52 +106,31 @@ export class ReplayModalUI extends BaseUI {
 
             UIFactory.createLabel(card, {
                 name: 'Title',
-                text: `#${item.replayId}  ${black} vs ${white}`,
-                width: 348,
-                height: 26,
+                text: `棋谱 #${item.replayId} · [黑]${black} vs [白]${white}`,
+                width: 340,
+                height: 28,
                 x: 0,
-                y: 18,
+                y: 14,
                 fontSize: 15,
                 bold: true,
                 color: hexColor(isSelected ? ThemeColorHexConst.AccentGoldLight : ThemeColorHexConst.TextPrimary),
             });
             UIFactory.createLabel(card, {
                 name: 'Sub',
-                text: `${winnerText} · ${FormatUtil.formatGameOverReason(item.reason)} · ${item.moveCount}手`,
-                width: 348,
+                text: `${item.moveCount} 手 · ${winnerText} · 终局 ${FormatUtil.formatShanghaiShortDateTime(item.endedAt)}`,
+                width: 340,
                 height: 22,
                 x: 0,
-                y: -4,
+                y: -15,
                 fontSize: 13,
-                color: hexColor(ThemeColorHexConst.AccentJade),
-            });
-            UIFactory.createLabel(card, {
-                name: 'Time',
-                text: `终局 ${FormatUtil.formatShanghaiShortDateTime(item.endedAt)}`,
-                width: 348,
-                height: 20,
-                x: 0,
-                y: -24,
-                fontSize: 12,
                 color: hexColor(ThemeColorHexConst.TextMuted),
                 align: Label.HorizontalAlign.LEFT,
             });
 
-            const btn = UIFactory.createButton(
-                card,
-                'SelectOverlay',
-                '',
-                374,
-                78,
-                0,
-                0,
-                hexColor(ThemeColorHexConst.BgSlateCard, 0),
-                hexColor(ThemeColorHexConst.TextPrimary, 0),
-                true,
-                12,
-            );
-            this.bindNodeClick(btn.node, () => ReplayCtrl.getInstance().loadReplay(item.replayId));
+            this.bindNodeClick(card, () => ReplayCtrl.getInstance().loadReplay(item.replayId));
         }
+
+        UIFactory.refreshLayout(content);
     }
 
     private renderPlayer(): void {

@@ -113,5 +113,7 @@ export class ShopModalUI extends BaseUI {
                 this.bindNodeClick(btn.node, () => ShopCtrl.getInstance().buyItem(item));
             }
         }
+
+        UIFactory.refreshLayout(content);
     }
 }

@@ -91,15 +91,16 @@ export class GomokuBoardWidget {
 
             node.active = true;
             node.setPosition(posX, posY, 0);
-            const pieceTf = node.getComponent(UITransform);
-            if (pieceTf) {
-                pieceTf.setContentSize(stoneSize, stoneSize);
-            }
             const sp = node.getComponent(Sprite);
             if (sp) {
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 sp.spriteFrame = color === proto.GomokuPieceColor.GomokuPieceBlack
                     ? blackFrame
                     : whiteFrame;
+            }
+            const pieceTf = node.getComponent(UITransform);
+            if (pieceTf) {
+                pieceTf.setContentSize(stoneSize, stoneSize);
             }
         }
 

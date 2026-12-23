@@ -120,10 +120,12 @@ async function verifyCryptoCrossCheck() {
   console.log('[OK] 1/4 CryptClientCodec 与 node-forge 双向 RSA-1024 + AES-128-ECB/PKCS7 + varint32 交叉校验通过');
 }
 
-// ==================== 2. protobufjs 静态 ESM 全量消息 + int64 闭环校验 ====================
+// ==================== 2. protobufjs 静态 TS ESM 全量消息 + int64 闭环校验 ====================
 async function verifyProtobuf() {
-  const protoUrl = new URL('../assets/scripts/proto/game_proto.js', import.meta.url);
-  const { proto } = await import(protoUrl.href);
+  const rawProtoMod = transpileAndRunCjs(
+    path.join(COCOS_ROOT, 'assets', 'scripts', 'proto', 'game_proto_raw.ts'),
+  );
+  const { proto } = rawProtoMod;
 
   // 验证 AccountLoginReq 包装进 ClientMsg
   const loginBody = proto.AccountLoginReq.encode(

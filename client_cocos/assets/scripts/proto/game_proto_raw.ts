@@ -1,20 +1,20 @@
 /*eslint-disable block-scoped-var, id-length, no-control-regex, no-magic-numbers, no-prototype-builtins, no-redeclare, no-shadow, no-var, sort-vars*/
+// @ts-nocheck
+/* eslint-disable */
 import $protobufDefault from "protobufjs/minimal.js";
-import * as $protobufStar from "protobufjs/minimal.js";
 import $LongDefault from "long";
-import * as $LongStar from "long";
 
 const $protobuf = ($protobufDefault && $protobufDefault.Reader)
     ? $protobufDefault
-    : (($protobufStar && $protobufStar.default && $protobufStar.default.Reader)
-        ? $protobufStar.default
-        : $protobufStar);
+    : (($protobufDefault && $protobufDefault.default && $protobufDefault.default.Reader)
+        ? $protobufDefault.default
+        : $protobufDefault);
 
 const $Long = ($LongDefault && $LongDefault.fromBits)
     ? $LongDefault
-    : (($LongStar && $LongStar.default && $LongStar.default.fromBits)
-        ? $LongStar.default
-        : $LongStar);
+    : (($LongDefault && $LongDefault.default && $LongDefault.default.fromBits)
+        ? $LongDefault.default
+        : $LongDefault);
 
 if ($protobuf && $protobuf.util && $Long) {
     $protobuf.util.Long = $Long;

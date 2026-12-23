@@ -90,5 +90,7 @@ export class GameOverModalUI extends BaseUI {
                 color: hexColor(ThemeColorHexConst.TextSecondary),
             });
         }
+
+        UIFactory.refreshLayout(list);
     }
 }

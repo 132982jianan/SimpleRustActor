@@ -4131,8 +4131,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 590,
-      "height": 590
+      "width": 576,
+      "height": 576
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -4162,10 +4162,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 27,
-      "g": 39,
-      "b": 58,
-      "a": 245
+      "r": 154,
+      "g": 110,
+      "b": 49,
+      "a": 255
     },
     "_spriteFrame": {
       "__uuid__": "8b1c4a90-2e6f-4d7a-9c31-000000000102@f9941"

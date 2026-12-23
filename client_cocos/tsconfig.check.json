@@ -25,6 +25,6 @@
   },
   "include": [
     "assets/scripts/**/*.ts",
-    "assets/scripts/proto/game_proto.d.ts"
+    "assets/scripts/proto/game_proto_types.d.ts"
   ]
 }

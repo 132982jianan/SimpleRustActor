@@ -15,6 +15,8 @@ export const ThemeColorHexConst = {
     // 强调色
     AccentGold: '#F59E0B',
     AccentGoldLight: '#FBBF24',
+    AccentGoldBorder: '#B47B1B',
+    SelectedCardAmber: '#523B1B',
     AccentJade: '#34D399',
     AccentJadeDark: '#059669',
     AccentBlue: '#38BDF8',
