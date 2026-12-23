@@ -9,9 +9,11 @@
 [![Tonic gRPC](https://img.shields.io/badge/Tonic%20gRPC%20%2B%20Prost-Protobuf%203-4285F4)](https://github.com/hyperium/tonic)
 [![Axum](https://img.shields.io/badge/Axum-0.8%20WS%20%2F%20HTTP-2E7D32)](https://github.com/tokio-rs/axum)
 [![Vue 3](https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Unity 2022](https://img.shields.io/badge/Unity%202022-xLua%20%7C%20HybridCLR-000000?logo=unity&logoColor=white)](https://unity.com/)
+[![Cocos Creator](https://img.shields.io/badge/Cocos%20Creator-3.8.8%20%2B%20protobuf.js-55C2E1?logo=cocos&logoColor=white)](https://www.cocos.com/)
 [![Docker Compose](https://img.shields.io/badge/Docker%20Compose-10%20Containers-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 
-一款可直接在本机一键拉起 **10 容器微服务集群**、单业务节点常驻内存仅 **~9–10 MB** 的生产级 Rust 游戏服务端架构实战项目。<br/>
+一款可直接在本机一键拉起 **10 容器微服务集群**、单业务节点常驻内存仅 **~9–10 MB** 的生产级 Rust 游戏服务端架构实战项目，并配套 **四套异构多引擎玩家客户端（Vue 3 / Unity xLua / Unity HybridCLR / Cocos Creator 3.8.8）**，支持任意跨端实时同房联机对弈。<br/>
 完整涵盖 **声明式 `#[derive(Injectable)]` 依赖注入容器**、**组合式 Tokio Actor 并发框架**、**RSA/AES 加密 WebSocket 长连接**、**经典 15×15 五子棋匹配/对弈/房聊/跨服无感重连/72 逻辑小时棋谱回放**、**每日限购商城**、**Redis ZSet 双维度排行榜**、**分布式逻辑时钟运维台**、**自包含 Luban 4.11 配置热重载** 与 **全链路加密验收机器人 CLI**。
 
 </div>
@@ -37,6 +39,7 @@
 ## 目录
 
 - [核心技术亮点](#核心技术亮点)
+- [四端多引擎玩家客户端矩阵](#四端多引擎玩家客户端矩阵)
 - [集群运行实景（单节点 ~9–10 MB 内存）](#集群运行实景单节点-910-mb-内存)
 - [游戏客户端实机截图](#游戏客户端实机截图)
   - [1. 登录接入与游戏大厅](#1-登录接入与游戏大厅)
@@ -67,6 +70,24 @@
   - **跨服账号互斥**：MongoDB 原子条件更新占位 + 跨 `Game` RPC 顶号互踢 + 节点失联 1 分钟自动过期释放。
   - **纯内存房间 + 跨 Game 无感重连**：`Room` 节点纯内存承载对局，断线不判负、重连可落到任意 `Game` 节点并瞬间恢复全量棋盘与房聊历史；终局异步归档 72 逻辑小时棋谱并回写双方 `Game`（离线直写 MongoDB + Redis 兜底）。
   - **分布式逻辑时钟（`GameClock`）与 Luban 4.11 热重载**：支持通过 `Insight` 运维台全服快进/重置逻辑时钟（含重置前过期棋谱彻底清理防复活）与一键热刷新策划配置表。
+- **一套协议与策划表，四端多引擎跨端互联**：
+  - 提供 **Vue 3 Web 端**、**Unity 2022 + xLua 端**、**Unity 2022 + HybridCLR 端** 与 **Cocos Creator 3.8.8 端** 共四套完整开源客户端实现，均 1:1 复刻「清风棋亭」全部玩法（登录/互踢、匹配/退豆、15×15 实时对弈与房聊、断线重连、商城、双榜、72h 棋谱回放），共享同一套 `protobuf/导出协议.bat` 与 `excel/导出配置.bat` 管线，支持不同引擎客户端任意跨端同房对弈。
+
+---
+
+## 四端多引擎玩家客户端矩阵
+
+四套客户端全部严格对齐服务端 **RSA-1024 + AES-128-ECB/PKCS7 + `varint32` + Protobuf** 加密 WebSocket 线协议，且已全部接入 **Luban 4.11** 配置表，既可独立体验，也可作为不同游戏引擎的架构参考模板：
+
+| 客户端目录 | 引擎与定位 | 语言与热更方案 | Protobuf 方案 | Luban 配置表方案 | 传输加密实现 | 架构设计文档 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **`client_vue/`** | **Vue 3 + Vite 6**（Web 轻量联调基线） | TypeScript 5 + Pinia | `protobufjs` 静态 JS/TS | `typescript-json`（静态导入 JSON） | `node-forge`（RSA-1024 + AES-128-ECB） | [01_架构设计](server/biz/01_SimpleRustActor框架与经典五子棋架构设计.md) |
+| **`client_unity_xlua/`** | **Unity 2022.3.62f3c1**（Built-in + UGUI） | C# 底座 + **Tencent/xLua**（Lua 5.3 原生 64 位整数） | **`starwing/lua-protobuf`**（`pb.c` 编入 `xlua.dll` + `game_proto.pb.bytes`） | `lua-lua`（纯 Lua 表零解析开销） | .NET 原生 `RSA` / `Aes` + `ClientWebSocket`（零商业插件） | [02_Unity_xLua架构设计](server/biz/02_Unity_xLua_客户端架构设计.md) |
+| **`client_unity_hybirdclr/`** | **Unity 2022.3.62f3c1**（Built-in + UGUI） | 纯 C#（AOT 底座 + **HybridCLR** 原生 C# 热更 DLL） | **`protobuf-net` v3.2.x**（关闭 `AutoCompile` 兼容 IL2CPP） | `cs-newtonsoft-json` + `StreamingAssets/Config/Json` | .NET 原生 `RSA` / `Aes` + `ClientWebSocket`（零商业插件） | [03_Unity_HybridCLR架构设计](server/biz/03_Unity_HybridCLR_客户端架构设计.md) |
+| **`client_cocos/`** | **Cocos Creator 3.8.8**（2D UI 1280×720） | 全栈 TypeScript 5（全链路 `async / await` 无业务回调 + 零自定义脚本 Prefab） | **`protobufjs` + `long`**（纯 TS ESM 静态模块） | `typescript-json` + `resources/config/*.json`（启动 `resources.loadDir` 加载） | 纯 TS 零外部依赖（ES2020 `BigInt` RSA-1024 + FIPS-197 AES-128-ECB） | [04_Cocos_3.8.8架构设计](server/biz/04_Cocos_3.8.8_客户端架构设计.md) |
+
+> [!TIP]
+> 任意两套客户端（例如左侧打开 **Vue 3** 浏览器窗口，右侧打开 **Cocos Creator 3.8.8** 预览或 **Unity** 编辑器）均可直接连入本机同一个 10 容器服务端集群，实时跨端匹配对弈、房聊、求和/认输与复盘回放。
 
 ---
 
@@ -155,7 +176,7 @@
 
 ```mermaid
 flowchart LR
-    Client["Vue 3 玩家端<br/>(client_vue/)"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
+    Client["四端玩家客户端<br/>Vue 3 / Unity xLua<br/>Unity HybridCLR / Cocos 3.8.8"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
     Client <-->|WS RSA/AES + Protobuf| Game["Game 逻辑接入服 ×2<br/>:20100 / :20101"]
     InsightWeb["Vue 3 运维台<br/>(server/insight_web/)"] -->|HTTP /api/*| Insight["Insight 运维服<br/>:20900"]
 
@@ -192,14 +213,16 @@ flowchart LR
 
 ```text
 SimpleRustActor/
-├── biz/                        # 架构设计文档（01_SimpleRustActor框架与经典五子棋架构设计.md）
-├── client_vue/                 # Vue 3 + Vite + TypeScript + Pinia 玩家端（清风棋亭）
-├── client_unity_xlua/          # Unity 2022 + xLua + lua-protobuf 玩家端（清风棋亭）
+├── client_vue/                 # Vue 3 + Vite + TypeScript + Pinia Web 玩家端（清风棋亭）
+├── client_unity_xlua/          # Unity 2022 + Tencent/xLua (Lua 5.3) + lua-protobuf + Luban Lua 玩家端
+├── client_unity_hybirdclr/     # Unity 2022 + HybridCLR (纯 C# 热更) + protobuf-net + Luban C# 玩家端
+├── client_cocos/               # Cocos Creator 3.8.8 + protobuf.js (纯 TS ESM) + Luban TS 玩家端
 ├── docs/images/                # README 实机运行截图
-├── protobuf/                   # 客户端（8 个）与服务端内部 RPC（5 个）Protobuf 定义 + 导出协议.bat
-├── excel/                      # 自包含 Luban 4.11 + 6 张策划配置表 + 导出配置.bat
+├── protobuf/                   # 客户端（8 个）与服务端内部 RPC（5 个）Protobuf 定义 + 四端一键 导出协议.bat
+├── excel/                      # 自包含 Luban 4.11 + 6 张策划配置表 + 五目标一键 导出配置.bat
 ├── deploy/                     # Docker Compose 10 容器编排、Dockerfile.builder、.env.example、start.bat、stop.bat
-└── server/                     # Rust Cargo Workspace（10 crates）与运维台前端
+└── server/                     # Rust Cargo Workspace（10 crates）、架构文档与运维台前端
+    ├── biz/                    # 架构设计共识文档（01_服务端 / 02_Unity_xLua / 03_Unity_HybridCLR / 04_Cocos_3.8.8）
     ├── server/                 # 统一多节点启动入口（simple-rust-actor）与独立 DI 集成测试（tests/）
     ├── common/                 # 公共内核：Actor / DI / GameClock / Nacos / Crypto / Mongo / Redis / gRPC
     │   ├── cfg/                # Luban 自动生成的 Rust 配置表 crate
@@ -224,8 +247,10 @@ SimpleRustActor/
 | **网络与 RPC 通信** | Axum 0.8（HTTP / WebSocket）· Tonic 0.12（gRPC + 反射）· Prost 0.13（Protobuf） |
 | **传输安全** | 纯 Rust `rsa` + `aes` + `ecb`（RSA-1024 密钥交换 + AES-128-ECB/PKCS7 帧加密） |
 | **数据与服务治理** | MongoDB 5.0（`mongodb 3.2` + `rustls`）· Redis 7.0（`redis 0.27`）· rnacos（`nacos-sdk 0.4`） |
-| **配置表管线** | Luban 4.11（自包含 .NET 8，支持无 .NET 环境自动降级 Docker 导出）· `arc-swap` 无锁热重载 |
-| **前端与运维台** | Vue 3 · Vite 6 · TypeScript 5 · Pinia · `protobufjs` · `node-forge` |
+| **配置表管线** | Luban 4.11（自包含 .NET 8，支持无 .NET 环境自动降级 Docker 导出，同步覆盖 Rust / TS / Lua / C#）· `arc-swap` 无锁热重载 |
+| **Web 端与运维台** | Vue 3 · Vite 6 · TypeScript 5 · Pinia · `protobufjs` · `node-forge` |
+| **Unity 客户端（双热更范本）** | Unity 2022.3.62f3c1（UGUI）· ① **xLua (Lua 5.3)** + `starwing/lua-protobuf`；② **HybridCLR** + `protobuf-net` v3.2 + `Newtonsoft.Json` |
+| **Cocos 客户端** | Cocos Creator 3.8.8 · 全栈 TypeScript 5（`async / await` 无回调）· `protobufjs` + `long` · 纯 TS BigInt RSA/AES · 无脚本 Prefab |
 | **容器化与编排** | Docker Compose · 多阶段依赖有序起服 + 纯 `SIGTERM` 逆序优雅停服 |
 
 ---
@@ -254,19 +279,36 @@ start.bat
 > deploy\stop.bat
 > ```
 
-### 2. 启动玩家客户端与运维台
+### 2. 启动任意玩家客户端（支持跨端联机）与运维台
 
-```bash
-# 玩家客户端（默认端口 5173，打开两个浏览器窗口即可双人对弈）
-cd client_vue
-npm install
-npm run dev
+- **方式 A：Vue 3 Web 玩家端（最快体验）**
+  ```bash
+  # 默认端口 5173，打开两个浏览器窗口即可双人对弈
+  cd client_vue
+  npm install
+  npm run dev
+  ```
 
-# 分布式运维控制台（可选，默认端口 5174）
-cd server/insight_web
-npm install
-npm run dev
-```
+- **方式 B：Cocos Creator 3.8.8 玩家端**
+  ```bash
+  # 首次打开前安装 protobufjs / long 依赖
+  cd client_cocos
+  npm install
+  ```
+  使用 **Cocos Creator 3.8.8** 打开 `client_cocos/`（自动载入 `Boot.scene`），点击顶部 **浏览器预览** 即可联机（Portal 地址留空默认连接 `http://127.0.0.1:20000`）。
+
+- **方式 C：Unity 2022 + xLua 玩家端**
+  使用 **Unity 2022.3.62f3c1** 打开 `client_unity_xlua/`，打开场景 `Assets/Scenes/Boot.unity` 并点击 **Play**（仓库已预置 Windows x64 `xlua.dll`，开箱即跑，详见 [02_Unity_xLua_客户端架构设计.md](server/biz/02_Unity_xLua_客户端架构设计.md)）。
+
+- **方式 D：Unity 2022 + HybridCLR 玩家端**
+  使用 **Unity 2022.3.62f3c1** 打开 `client_unity_hybirdclr/`，打开场景 `Assets/Scenes/Boot.unity` 并点击 **Play**（支持热更 DLL 编译与加载闭环，详见 [03_Unity_HybridCLR_客户端架构设计.md](server/biz/03_Unity_HybridCLR_客户端架构设计.md)）。
+
+- **分布式运维控制台（可选，默认端口 5174）**
+  ```bash
+  cd server/insight_web
+  npm install
+  npm run dev
+  ```
 
 ---
 
@@ -296,8 +338,8 @@ docker run --rm --network deploy_default ^
 
 ## 二次开发指南
 
-- **修改策划配置表**：编辑 `excel/Excels/*.xlsx` 后双击运行 `excel\导出配置.bat`，即可同步生成服务端 Rust 代码/JSON 与前端 TS/JSON，并通过运维台一键热重载生效。
-- **新增客户端协议**：在 `protobuf/client/*.proto` 中按「`Req` 奇数、`Resp/Push` 偶数」规范定义消息 -> 运行 `protobuf\导出协议.bat` 更新前端协议 -> 在 `server/common/src/proto/mod.rs` 补充 `ClientRequest` / `ClientMessage` 映射 -> 新增 `Handler -> Service -> Manager / ProtoManager` 并在对应 `xxx_start.rs` 注册至 DI 容器即可。
+- **修改策划配置表**：编辑 `excel/Excels/*.xlsx` 后双击运行 `excel\导出配置.bat`，即可一次性同步生成 **服务端 Rust/JSON、Vue TS/JSON、Unity xLua、Cocos 3.8.8 TS/JSON 与 Unity HybridCLR C#/JSON** 五份产物，并通过运维台一键热重载生效。
+- **新增客户端协议**：在 `protobuf/client/*.proto` 中按「`Req` 奇数、`Resp/Push` 偶数」规范定义消息 -> 运行 `protobuf\导出协议.bat` 一键同步更新 **Vue、Unity xLua、Cocos 3.8.8 与 Unity HybridCLR** 四端协议 -> 在 `server/common/src/proto/mod.rs` 补充 `ClientRequest` / `ClientMessage` 映射 -> 新增 `Handler -> Service -> Manager / ProtoManager` 并在对应 `xxx_start.rs` 注册至 DI 容器即可。
 - **运行 DI 装配测试**：
   ```bat
   docker run --rm -v "%cd%:/workspace" -w /workspace/server simple-rust-actor-builder:local bash -c "cargo test --workspace"

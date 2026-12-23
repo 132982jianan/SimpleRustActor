@@ -1,4 +1,4 @@
-import { _decorator, Component, Director, director } from 'cc';
+import { _decorator, Component, Director, director, view } from 'cc';
 import { EDITOR } from 'cc/env';
 import { ConfigManager } from './config/ConfigManager';
 import { ToastKindConst } from './constant/ToastKindConst';
@@ -36,6 +36,7 @@ export class GameApp extends Component {
             return;
         }
         GameApp.booted = true;
+        view.enableRetina(true);
         void this.bootstrap();
     }
 

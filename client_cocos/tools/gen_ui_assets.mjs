@@ -241,51 +241,53 @@ function makeLastMoveDotPng(size) {
   return encodePngRgba(size, size, buf);
 }
 
-function makeGobanBoardPng(size = 560, boardSize = 15) {
+function makeGobanBoardPng(size = 1120, boardSize = 15) {
   const buf = Buffer.alloc(size * size * 4);
-  const pad = Math.round(size * 0.05); // 28px
-  const span = size - pad * 2; // 504px -> 504 / 14 = 36px per cell
+  const scale = size / 560;
+  const pad = Math.round(size * 0.05);
+  const span = size - pad * 2;
+  const rimPx = Math.max(4, Math.round(6 * scale));
 
-  // 木纹底色 (#E5B974 带柔和横向木纹)
+  // 柔和明亮木纹底色 (#E7BC77)
   for (let y = 0; y < size; y++) {
-    const wave = Math.sin(y * 0.14) * 3.5 + Math.sin(y * 0.047) * 4.5;
+    const wave = Math.sin((y / scale) * 0.14) * 3.0 + Math.sin((y / scale) * 0.047) * 4.0;
     for (let x = 0; x < size; x++) {
-      const grain = Math.sin((x + y * 0.3) * 0.03) * 2;
-      const borderShade = (x < 6 || y < 6 || x >= size - 6 || y >= size - 6) ? -22 : 0;
-      const r = 229 + wave + grain + borderShade;
-      const g = 185 + wave * 0.8 + grain + borderShade;
-      const b = 116 + wave * 0.5 + grain + borderShade;
+      const grain = Math.sin(((x + y * 0.3) / scale) * 0.03) * 1.8;
+      const borderShade = (x < rimPx || y < rimPx || x >= size - rimPx || y >= size - rimPx) ? -26 : 0;
+      const r = 231 + wave + grain + borderShade;
+      const g = 188 + wave * 0.8 + grain + borderShade;
+      const b = 119 + wave * 0.5 + grain + borderShade;
       setPixel(buf, size, size, x, y, r, g, b, 255);
     }
   }
 
-  // 15×15 网格线 (#5B3B14)
+  // 15×15 高清网格线 (#4A2E0E)
   const step = span / (boardSize - 1);
   for (let i = 0; i < boardSize; i++) {
     const pos = Math.round(pad + i * step);
     const isEdge = i === 0 || i === boardSize - 1;
-    const thickness = isEdge ? 2 : 1;
-    for (let t = -Math.floor(thickness / 2); t <= Math.floor(thickness / 2); t++) {
+    const halfThick = isEdge ? Math.max(1, Math.round(1.5 * scale)) : Math.max(0, Math.round(0.75 * scale));
+    for (let t = -halfThick; t <= halfThick; t++) {
       for (let x = pad; x <= pad + span; x++) {
-        blendPixel(buf, size, size, x, pos + t, 91, 59, 20, isEdge ? 0.95 : 0.78);
+        blendPixel(buf, size, size, x, pos + t, 68, 42, 12, isEdge ? 0.98 : 0.86);
       }
       for (let y = pad; y <= pad + span; y++) {
-        blendPixel(buf, size, size, pos + t, y, 91, 59, 20, isEdge ? 0.95 : 0.78);
+        blendPixel(buf, size, size, pos + t, y, 68, 42, 12, isEdge ? 0.98 : 0.86);
       }
     }
   }
 
   // 5 星位：(3,3)(11,3)(7,7)(3,11)(11,11)
   const stars = [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]];
-  const starR = 4.6;
+  const starR = 4.8 * scale;
   for (const [sx, sy] of stars) {
     const cx = pad + sx * step;
     const cy = pad + sy * step;
     for (let y = Math.floor(cy - starR - 1); y <= Math.ceil(cy + starR + 1); y++) {
       for (let x = Math.floor(cx - starR - 1); x <= Math.ceil(cx + starR + 1); x++) {
         const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-        const cov = Math.max(0, Math.min(1, starR + 0.5 - d));
-        blendPixel(buf, size, size, x, y, 75, 47, 14, cov);
+        const cov = Math.max(0, Math.min(1, starR + 0.6 - d));
+        blendPixel(buf, size, size, x, y, 56, 34, 10, cov);
       }
     }
   }
@@ -293,9 +295,17 @@ function makeGobanBoardPng(size = 560, boardSize = 15) {
   return encodePngRgba(size, size, buf);
 }
 
-function makeSpriteMeta(name, uuid, width, height, border = { top: 0, bottom: 0, left: 0, right: 0 }) {
+function makeSpriteMeta(
+  name,
+  uuid,
+  width,
+  height,
+  border = { top: 0, bottom: 0, left: 0, right: 0 },
+  mipmap = false,
+) {
   const hw = width / 2;
   const hh = height / 2;
+  const mipFilter = mipmap ? 'linear' : 'none';
   return {
     ver: '1.0.27',
     importer: 'image',
@@ -315,9 +325,9 @@ function makeSpriteMeta(name, uuid, width, height, border = { top: 0, bottom: 0,
           wrapModeT: 'clamp-to-edge',
           minfilter: 'linear',
           magfilter: 'linear',
-          mipfilter: 'none',
+          mipfilter: mipFilter,
           premultiplyAlpha: false,
-          anisotropy: 0,
+          anisotropy: mipmap ? 4 : 0,
           isUuid: true,
           imageUuidOrDatabaseUri: uuid,
           visible: false,
@@ -339,8 +349,8 @@ function makeSpriteMeta(name, uuid, width, height, border = { top: 0, bottom: 0,
           minfilter: 'linear',
           magfilter: 'linear',
           premultiplyAlpha: false,
-          generateMipmap: false,
-          anisotropy: 1,
+          generateMipmap: mipmap,
+          anisotropy: mipmap ? 4 : 1,
           trimType: 'none',
           trimThreshold: 1,
           rotated: false,
@@ -359,8 +369,8 @@ function makeSpriteMeta(name, uuid, width, height, border = { top: 0, bottom: 0,
           isUuid: true,
           imageUuidOrDatabaseUri: `${uuid}@6c48a`,
           atlasUuid: '',
-          mipfilter: 'none',
-          packable: true,
+          mipfilter: mipFilter,
+          packable: !mipmap,
           vertices: {
             rawPosition: [-hw, -hh, 0, hw, -hh, 0, -hw, hh, 0, hw, hh, 0],
             indexes: [0, 1, 2, 2, 1, 3],
@@ -1497,19 +1507,19 @@ function main() {
   // 1. 生成 7 张轻量 UI / 棋盘 / 棋子 PNG 与 .png.meta
   const whiteSquareBuf = Buffer.alloc(8 * 8 * 4, 255);
   const spriteSpecs = [
-    { name: 'WhiteSquare', uuid: FIXED_UUIDS.WhiteSquare, w: 8, h: 8, png: encodePngRgba(8, 8, whiteSquareBuf), border: { top: 0, bottom: 0, left: 0, right: 0 } },
-    { name: 'RoundedRect12', uuid: FIXED_UUIDS.RoundedRect12, w: 48, h: 48, png: makeRoundedRectPng(48, 48, 12), border: { top: 14, bottom: 14, left: 14, right: 14 } },
-    { name: 'RoundedPill', uuid: FIXED_UUIDS.RoundedPill, w: 64, h: 32, png: makeRoundedRectPng(64, 32, 16), border: { top: 8, bottom: 8, left: 16, right: 16 } },
-    { name: 'StoneBlack', uuid: FIXED_UUIDS.StoneBlack, w: 64, h: 64, png: makeStonePng(64, true), border: { top: 0, bottom: 0, left: 0, right: 0 } },
-    { name: 'StoneWhite', uuid: FIXED_UUIDS.StoneWhite, w: 64, h: 64, png: makeStonePng(64, false), border: { top: 0, bottom: 0, left: 0, right: 0 } },
-    { name: 'LastMoveDot', uuid: FIXED_UUIDS.LastMoveDot, w: 24, h: 24, png: makeLastMoveDotPng(24), border: { top: 0, bottom: 0, left: 0, right: 0 } },
-    { name: 'GobanBoard15', uuid: FIXED_UUIDS.GobanBoard15, w: 560, h: 560, png: makeGobanBoardPng(560, 15), border: { top: 0, bottom: 0, left: 0, right: 0 } },
+    { name: 'WhiteSquare', uuid: FIXED_UUIDS.WhiteSquare, w: 8, h: 8, png: encodePngRgba(8, 8, whiteSquareBuf), border: { top: 0, bottom: 0, left: 0, right: 0 }, mipmap: false },
+    { name: 'RoundedRect12', uuid: FIXED_UUIDS.RoundedRect12, w: 48, h: 48, png: makeRoundedRectPng(48, 48, 12), border: { top: 14, bottom: 14, left: 14, right: 14 }, mipmap: false },
+    { name: 'RoundedPill', uuid: FIXED_UUIDS.RoundedPill, w: 64, h: 32, png: makeRoundedRectPng(64, 32, 16), border: { top: 8, bottom: 8, left: 16, right: 16 }, mipmap: false },
+    { name: 'StoneBlack', uuid: FIXED_UUIDS.StoneBlack, w: 128, h: 128, png: makeStonePng(128, true), border: { top: 0, bottom: 0, left: 0, right: 0 }, mipmap: true },
+    { name: 'StoneWhite', uuid: FIXED_UUIDS.StoneWhite, w: 128, h: 128, png: makeStonePng(128, false), border: { top: 0, bottom: 0, left: 0, right: 0 }, mipmap: true },
+    { name: 'LastMoveDot', uuid: FIXED_UUIDS.LastMoveDot, w: 48, h: 48, png: makeLastMoveDotPng(48), border: { top: 0, bottom: 0, left: 0, right: 0 }, mipmap: true },
+    { name: 'GobanBoard15', uuid: FIXED_UUIDS.GobanBoard15, w: 1120, h: 1120, png: makeGobanBoardPng(1120, 15), border: { top: 0, bottom: 0, left: 0, right: 0 }, mipmap: true },
   ];
 
   for (const sp of spriteSpecs) {
     const pngPath = path.join(UI_SPRITES_DIR, `${sp.name}.png`);
     fs.writeFileSync(pngPath, sp.png);
-    writeJson(`${pngPath}.meta`, makeSpriteMeta(sp.name, sp.uuid, sp.w, sp.h, sp.border));
+    writeJson(`${pngPath}.meta`, makeSpriteMeta(sp.name, sp.uuid, sp.w, sp.h, sp.border, sp.mipmap));
   }
 
   // 2. 生成 10 个零自定义脚本的 UI Prefab 与 .prefab.meta
