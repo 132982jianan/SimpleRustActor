@@ -1,0 +1,43 @@
+using System;
+using System.Collections;
+using SimpleRustActor.AOT.Constant;
+using SimpleRustActor.AOT.Core;
+using UnityEngine.Networking;
+
+namespace SimpleRustActor.AOT.Network
+{
+    /*
+     功能：基于 UnityWebRequest 的轻量 HTTP 客户端，负责向 Portal 节点 GET /game 获取可用 Game WebSocket 地址。
+     */
+    public class HttpManager : MonoSingleton<HttpManager>
+    {
+        /// <summary>发起异步 HTTP GET 请求并通过回调返回响应文本或错误信息</summary>
+        public void Get(string url, Action<string> onSuccess, Action<string> onError)
+        {
+            StartCoroutine(GetCoroutine(url, onSuccess, onError));
+        }
+
+        private IEnumerator GetCoroutine(string url, Action<string> onSuccess, Action<string> onError)
+        {
+            using (var request = UnityWebRequest.Get(url))
+            {
+                request.timeout = NetConst.HttpTimeoutSeconds;
+                request.SetRequestHeader(NetConst.HeaderCacheControl, NetConst.HeaderNoStore);
+
+                yield return request.SendWebRequest();
+
+                if (request.result == UnityWebRequest.Result.Success)
+                {
+                    onSuccess?.Invoke(request.downloadHandler.text);
+                }
+                else
+                {
+                    string err = request.responseCode > 0
+                        ? $"请求 Portal 失败: HTTP {request.responseCode} ({request.error})"
+                        : $"请求 Portal 失败: {request.error}";
+                    onError?.Invoke(err);
+                }
+            }
+        }
+    }
+}

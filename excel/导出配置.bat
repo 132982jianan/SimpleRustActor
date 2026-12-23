@@ -18,6 +18,10 @@ set "CLIENT_DATA_OUT=%REPO_ROOT%\client_vue\src\config\json"
 set "CLIENT_CODE_OUT=%REPO_ROOT%\client_vue\src\config\gen"
 set "UNITY_LUA_DATA_OUT=%REPO_ROOT%\client_unity_xlua\Assets\LuaScripts\Config\Data"
 set "UNITY_LUA_CODE_OUT=%REPO_ROOT%\client_unity_xlua\Assets\LuaScripts\Config\Gen"
+set "COCOS_DATA_OUT=%REPO_ROOT%\client_cocos\assets\resources\config"
+set "COCOS_CODE_OUT=%REPO_ROOT%\client_cocos\assets\scripts\config\gen"
+set "UNITY_HYBRIDCLR_DATA_OUT=%REPO_ROOT%\client_unity_hybirdclr\Assets\StreamingAssets\Config\Json"
+set "UNITY_HYBRIDCLR_CODE_OUT=%REPO_ROOT%\client_unity_hybirdclr\Assets\Scripts\HotUpdate\Config\Gen"
 
 if not exist "%LUBAN_DLL%" (
     echo [ERROR] 未找到 Luban.dll: "%LUBAN_DLL%"
@@ -33,6 +37,10 @@ if not exist "%CLIENT_DATA_OUT%" mkdir "%CLIENT_DATA_OUT%"
 if not exist "%CLIENT_CODE_OUT%" mkdir "%CLIENT_CODE_OUT%"
 if not exist "%UNITY_LUA_DATA_OUT%" mkdir "%UNITY_LUA_DATA_OUT%"
 if not exist "%UNITY_LUA_CODE_OUT%" mkdir "%UNITY_LUA_CODE_OUT%"
+if not exist "%COCOS_DATA_OUT%" mkdir "%COCOS_DATA_OUT%"
+if not exist "%COCOS_CODE_OUT%" mkdir "%COCOS_CODE_OUT%"
+if not exist "%UNITY_HYBRIDCLR_DATA_OUT%" mkdir "%UNITY_HYBRIDCLR_DATA_OUT%"
+if not exist "%UNITY_HYBRIDCLR_CODE_OUT%" mkdir "%UNITY_HYBRIDCLR_CODE_OUT%"
 
 set "USE_DOCKER=0"
 where dotnet >nul 2>&1
@@ -45,7 +53,7 @@ if errorlevel 1 (
 
 if "%USE_DOCKER%"=="0" (
     pushd "%EXCEL_ROOT%"
-    echo [Luban] 1/3 正在使用本机 .NET 8 导出服务端 JSON 数据与 Rust 配置模块（server/common/src/cfg）...
+    echo [Luban] 1/5 正在使用本机 .NET 8 导出服务端 JSON 数据与 Rust 配置模块（server/common/src/cfg）...
     dotnet "%LUBAN_DLL%" ^
         -t server ^
         -c rust-json ^
@@ -59,7 +67,7 @@ if "%USE_DOCKER%"=="0" (
         exit /b 1
     )
 
-    echo [Luban] 2/3 正在使用本机 .NET 8 导出 Vue 前端 JSON 数据与 TypeScript 代码...
+    echo [Luban] 2/5 正在使用本机 .NET 8 导出 Vue 前端 JSON 数据与 TypeScript 代码...
     dotnet "%LUBAN_DLL%" ^
         -t client ^
         -c typescript-json ^
@@ -73,7 +81,7 @@ if "%USE_DOCKER%"=="0" (
         exit /b 1
     )
 
-    echo [Luban] 3/3 正在使用本机 .NET 8 导出 Unity xLua 纯 Lua 配置表与 Schema...
+    echo [Luban] 3/5 正在使用本机 .NET 8 导出 Unity xLua 纯 Lua 配置表与 Schema...
     dotnet "%LUBAN_DLL%" ^
         -t client ^
         -c lua-lua ^
@@ -83,6 +91,34 @@ if "%USE_DOCKER%"=="0" (
         -x outputCodeDir="%UNITY_LUA_CODE_OUT%"
     if errorlevel 1 (
         echo [ERROR] Unity Lua 配置导出失败
+        popd
+        exit /b 1
+    )
+
+    echo [Luban] 4/5 正在使用本机 .NET 8 导出 Cocos 3.8.8 JSON 数据与 TypeScript 代码...
+    dotnet "%LUBAN_DLL%" ^
+        -t client ^
+        -c typescript-json ^
+        -d json ^
+        --conf "%LUBAN_CONF%" ^
+        -x outputDataDir="%COCOS_DATA_OUT%" ^
+        -x outputCodeDir="%COCOS_CODE_OUT%"
+    if errorlevel 1 (
+        echo [ERROR] Cocos 配置导出失败
+        popd
+        exit /b 1
+    )
+
+    echo [Luban] 5/5 正在使用本机 .NET 8 导出 Unity HybridCLR C#（Newtonsoft.Json）配置代码与 JSON 数据...
+    dotnet "%LUBAN_DLL%" ^
+        -t client ^
+        -c cs-newtonsoft-json ^
+        -d json ^
+        --conf "%LUBAN_CONF%" ^
+        -x outputDataDir="%UNITY_HYBRIDCLR_DATA_OUT%" ^
+        -x outputCodeDir="%UNITY_HYBRIDCLR_CODE_OUT%"
+    if errorlevel 1 (
+        echo [ERROR] Unity HybridCLR 配置导出失败
         popd
         exit /b 1
     )
@@ -118,6 +154,26 @@ if "%USE_DOCKER%"=="0" (
         echo [ERROR] Docker Unity Lua 配置导出失败
         exit /b 1
     )
+
+    docker run --rm -v "%REPO_ROOT%:/workspace" -w /workspace/excel mcr.microsoft.com/dotnet/runtime:8.0 ^
+        dotnet /workspace/excel/Tools/Luban/Luban.dll ^
+        -t client -c typescript-json -d json --conf /workspace/excel/luban.conf ^
+        -x outputDataDir=/workspace/client_cocos/assets/resources/config ^
+        -x outputCodeDir=/workspace/client_cocos/assets/scripts/config/gen
+    if errorlevel 1 (
+        echo [ERROR] Docker Cocos 配置导出失败
+        exit /b 1
+    )
+
+    docker run --rm -v "%REPO_ROOT%:/workspace" -w /workspace/excel mcr.microsoft.com/dotnet/runtime:8.0 ^
+        dotnet /workspace/excel/Tools/Luban/Luban.dll ^
+        -t client -c cs-newtonsoft-json -d json --conf /workspace/excel/luban.conf ^
+        -x outputDataDir=/workspace/client_unity_hybirdclr/Assets/StreamingAssets/Config/Json ^
+        -x outputCodeDir=/workspace/client_unity_hybirdclr/Assets/Scripts/HotUpdate/Config/Gen
+    if errorlevel 1 (
+        echo [ERROR] Docker Unity HybridCLR 配置导出失败
+        exit /b 1
+    )
 )
 
 rem 将 Luban 生成的 cfg crate 源码同步为 common::cfg 模块（server/common/src/cfg/mod.rs），保持 common/src 为唯一代码目录
@@ -151,4 +207,8 @@ echo   Vue JSON    : %CLIENT_DATA_OUT%
 echo   Vue TS      : %CLIENT_CODE_OUT%
 echo   Unity Lua Data: %UNITY_LUA_DATA_OUT%
 echo   Unity Lua Code: %UNITY_LUA_CODE_OUT%
+echo   Cocos JSON    : %COCOS_DATA_OUT%
+echo   Cocos TS      : %COCOS_CODE_OUT%
+echo   Unity HybridCLR Data: %UNITY_HYBRIDCLR_DATA_OUT%
+echo   Unity HybridCLR Code: %UNITY_HYBRIDCLR_CODE_OUT%
 endlocal
