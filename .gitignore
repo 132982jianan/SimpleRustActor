@@ -2,8 +2,8 @@
 server/target/
 
 # 前端依赖与打包产物
-client/node_modules/
-client/dist/
+client_vue/node_modules/
+client_vue/dist/
 server/insight_web/node_modules/
 server/insight_web/dist/
 
@@ -21,30 +21,30 @@ Thumbs.db
 ~$*.xlsx
 
 # Unity 工程生成与缓存产物（保留 Assets/Plugins/x86_64/xlua.dll 与 Assets/Resources/*.prefab）
-client_unity/Library/
-client_unity/Temp/
-client_unity/Obj/
-client_unity/Build/
-client_unity/Builds/
-client_unity/Logs/
-client_unity/UserSettings/
-client_unity/MemoryCaptures/
-client_unity/Recordings/
-client_unity/*.csproj
-client_unity/*.sln
-client_unity/*.unityproj
-client_unity/*.suo
-client_unity/*.user
-client_unity/*.userprefs
-client_unity/*.pidb
-client_unity/*.booproj
-client_unity/*.svd
-client_unity/*.pdb
-client_unity/*.mdb
-client_unity/*.opendb
-client_unity/*.VC.db
-client_unity/NativeBuild/src/
-client_unity/NativeBuild/build_win64/
-client_unity/Assets/StreamingAssets/LuaScripts/
-client_unity/Assets/StreamingAssets/LuaScripts.meta
-client_unity/ProjectSettings/PackageManagerSettings.asset
+client_unity_xlua/Library/
+client_unity_xlua/Temp/
+client_unity_xlua/Obj/
+client_unity_xlua/Build/
+client_unity_xlua/Builds/
+client_unity_xlua/Logs/
+client_unity_xlua/UserSettings/
+client_unity_xlua/MemoryCaptures/
+client_unity_xlua/Recordings/
+client_unity_xlua/*.csproj
+client_unity_xlua/*.sln
+client_unity_xlua/*.unityproj
+client_unity_xlua/*.suo
+client_unity_xlua/*.user
+client_unity_xlua/*.userprefs
+client_unity_xlua/*.pidb
+client_unity_xlua/*.booproj
+client_unity_xlua/*.svd
+client_unity_xlua/*.pdb
+client_unity_xlua/*.mdb
+client_unity_xlua/*.opendb
+client_unity_xlua/*.VC.db
+client_unity_xlua/NativeBuild/src/
+client_unity_xlua/NativeBuild/build_win64/
+client_unity_xlua/Assets/StreamingAssets/LuaScripts/
+client_unity_xlua/Assets/StreamingAssets/LuaScripts.meta
+client_unity_xlua/ProjectSettings/PackageManagerSettings.asset

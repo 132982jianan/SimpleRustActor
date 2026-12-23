@@ -1,9 +1,9 @@
 # 02. SimpleRustActor Unity 2022 + xLua + lua-protobuf 客户端架构设计共识
 
 > **文档状态**：已按共识编码实现并通过全部 4 项自动化验收  
-> **工程路径**：`E:\03_my_github\SimpleRustActor\client_unity`  
+> **工程路径**：`E:\03_my_github\SimpleRustActor\client_unity_xlua`  
 > **参考蓝本**：  
-> - 功能与视觉基线：`E:\03_my_github\SimpleRustActor\client`（Vue 3「清风棋亭」经典五子棋客户端）  
+> - 功能与视觉基线：`E:\03_my_github\SimpleRustActor\client_vue`（Vue 3「清风棋亭」经典五子棋客户端）  
 > - Unity 框架结构：`E:\02_my_gitcode\jingziqi\jingziqi_project\client\Assets`（`Boot.unity` + `Resources/*.prefab` + `Cover` 节点约定 + `UIManager` / `ResourceLoader` / `ToastManager` / `WaitingUI` 轻量架构）  
 > **核心目标**：基于 **Unity 2022.3.62f3c1**（Built-in RP + UGUI）新建客户端工程，集成腾讯 **[Tencent/xLua](https://github.com/Tencent/xLua)**（Lua 5.3）与 **[starwing/lua-protobuf](https://github.com/starwing/lua-protobuf)**，1:1 复刻 Vue 客户端的全部功能与「清风棋亭」视觉体验，并同步补齐 **Unity 端（Luban Lua）与 Vue 端（Luban TS+JSON）** 的配置表接入。
 
@@ -19,7 +19,7 @@
 | **xLua + lua-protobuf** | 基于官方 `Tencent/xLua`（Lua 5.3，原生 64 位整数）与 `starwing/lua-protobuf`（`pb.c`），使用本机 VS2019 + CMake 现场编译内置 `luaopen_pb` 的 `x86_64/xlua.dll`，保留完整可复现构建脚本 |
 | **C# / Lua 职责分层** | **C# 底座**（零第三方商业插件）：`Main`、`LuaManager`、`ResourceLoader`、`HttpManager`、`WebSocketManager`、`CryptClientCodec`（.NET 原生 `ClientWebSocket` + `RSA`/`Aes` + `varint32` 分帧）；**Lua 业务层**：`lua-protobuf` 编解码、心跳、`UIManager`、`ToastManager`、`WaitingUI`、`ConfigManager`、`GameStore` 与全部 UI 界面逻辑 |
 | **协议导出管线** | 扩展 `protobuf/导出协议.bat`：保留 Vue `pbjs/pbts` 导出，同时调用本机 `protoc` 导出单个二进制描述集 `game_proto.pb.bytes`（供 `pb.load()` 加载）并自动生成 `ProtoDefs.lua`（覆盖全部 `MsgId`、`ErrorCode` 与业务 enum 常量） |
-| **Luban 配置表双端接入** | ① 扩展 `excel/导出配置.bat` 新增第 3 步，使用 Luban 4.11 `-t client -c lua-lua -d lua`（支持本机 .NET 8 / Docker 自动降级）导出 Lua Schema 与数据表到 `client_unity` 并在 Lua 侧接入；② 同步将已导出的 TS+JSON 配置表（`client/src/config/gen/schema.ts` + `json`）接入现有 Vue 客户端，消除双端所有硬编码常量 |
+| **Luban 配置表双端接入** | ① 扩展 `excel/导出配置.bat` 新增第 3 步，使用 Luban 4.11 `-t client -c lua-lua -d lua`（支持本机 .NET 8 / Docker 自动降级）导出 Lua Schema 与数据表到 `client_unity_xlua` 并在 Lua 侧接入；② 同步将已导出的 TS+JSON 配置表（`client_vue/src/config/gen/schema.ts` + `json`）接入现有 Vue 客户端，消除双端所有硬编码常量 |
 | **UI 搭建与视觉还原** | 参考 `jingziqi` 模式，通过 Editor 工具脚本自动生成可编辑的 `Boot.unity` 与 `Assets/Resources/*.prefab`（独立 `Canvas` + `Cover/...` 层级）；按 16:9（`1280×720` 自适应）完整还原「清风棋亭」配色、15×15 棋盘（星位/黑白棋子/最新落子红点）、3 个主界面 + 3 个弹窗 + 求和/结算弹窗 + 逻辑时钟 + Toast；采用 UGUI `Text` + Windows 系统微软雅黑动态字体，确保中文零乱码 |
 
 ### 1.2 明确排除（Out of Scope）
@@ -32,7 +32,7 @@
 
 ## 2. 技术选型与三端架构对照表
 
-| 架构模块 | 参考蓝本（`jingziqi` C#） | 现有前端（`client/` Vue 3） | 本次实现（`client_unity/` Unity + xLua） | 说明与取舍 |
+| 架构模块 | 参考蓝本（`jingziqi` C#） | 现有前端（`client_vue/` Vue 3） | 本次实现（`client_unity_xlua/` Unity + xLua） | 说明与取舍 |
 | --- | --- | --- | --- | --- |
 | **引擎与渲染** | Unity 2022 Built-in + UGUI | Vue 3 + Vite 6 + CSS | **Unity 2022.3.62f3c1 Built-in + UGUI** | 参考 `jingziqi` 的 `Packages/manifest.json`，轻量无 URP 负担 |
 | **脚本语言** | 纯 C# | TypeScript 5 | **C# 底座 + xLua (Lua 5.3)** | Lua 5.3 原生 64 位整数完美承载 `playerId`/`roomId`/`beans`/`serverTime`/`replayId`，规避 LuaJIT 52-bit 精度问题 |
@@ -48,10 +48,10 @@
 
 ## 3. 工程目录拓扑规划
 
-### 3.1 `client_unity/` 目录结构
+### 3.1 `client_unity_xlua/` 目录结构
 
 ```text
-client_unity/
+client_unity_xlua/
 ├── Assets/
 │   ├── Editor/
 │   │   ├── Build/
@@ -142,11 +142,11 @@ client_unity/
 
 | 文件 / 目录 | 变更说明 |
 | --- | --- |
-| `protobuf/导出协议.bat` | 保留原 Vue `pbjs`/`pbts` 导出；新增 `protoc` 导出 `client_unity/Assets/LuaScripts/Proto/game_proto.pb.bytes` 及自动生成 `ProtoDefs.lua` |
+| `protobuf/导出协议.bat` | 保留原 Vue `pbjs`/`pbts` 导出；新增 `protoc` 导出 `client_unity_xlua/Assets/LuaScripts/Proto/game_proto.pb.bytes` 及自动生成 `ProtoDefs.lua` |
 | `protobuf/gen_lua_proto_defs.mjs`（或 `.ps1`） | 辅助解析 `protobuf/client/*.proto`（或 protoc 导出的 FileDescriptorSet）生成无硬编码、带注释的 `ProtoDefs.lua` |
-| `excel/导出配置.bat` | 新增 `3/3` 步骤：调用 Luban 4.11 `-t client -c lua-lua -d lua` 导出至 `client_unity/Assets/LuaScripts/Config/Gen`（同步支持本机 .NET 8 与 Docker 自动降级） |
-| `client/src/config/configStore.ts`（及 `.vue` / `gameStore.ts`） | 正式接入 Luban 已导出的 `schema.ts` + `json/*.json`，替换 Vue 客户端中的全部硬编码业务常量 |
-| `.gitignore` | 新增 Unity 标准忽略规则（`client_unity/Library/`、`Temp/`、`Logs/`、`Obj/`、`Build/`、`UserSettings/`、`*.csproj`、`*.sln`、`NativeBuild/src/` 等；**保留** `Assets/Plugins/x86_64/xlua.dll` 便于 clone 即开即跑） |
+| `excel/导出配置.bat` | 新增 `3/3` 步骤：调用 Luban 4.11 `-t client -c lua-lua -d lua` 导出至 `client_unity_xlua/Assets/LuaScripts/Config/Gen`（同步支持本机 .NET 8 与 Docker 自动降级） |
+| `client_vue/src/config/configStore.ts`（及 `.vue` / `gameStore.ts`） | 正式接入 Luban 已导出的 `schema.ts` + `json/*.json`，替换 Vue 客户端中的全部硬编码业务常量 |
+| `.gitignore` | 新增 Unity 标准忽略规则（`client_unity_xlua/Library/`、`Temp/`、`Logs/`、`Obj/`、`Build/`、`UserSettings/`、`*.csproj`、`*.sln`、`NativeBuild/src/` 等；**保留** `Assets/Plugins/x86_64/xlua.dll` 便于 clone 即开即跑） |
 
 ---
 
@@ -159,11 +159,11 @@ client_unity/
 
 ### 4.2 原生库编译集成流程（Windows x64）
 
-1. 在 `client_unity/NativeBuild/` 准备一键脚本 `build_xlua_pb_win64.bat`：
+1. 在 `client_unity_xlua/NativeBuild/` 准备一键脚本 `build_xlua_pb_win64.bat`：
    - 拉取官方 `Tencent/xLua`（固定稳定 commit/tag）与 `starwing/lua-protobuf`（提取单文件 `pb.c`、`pb.h`）；
    - 将 `pb.c`、`pb.h` 放入 xLua `build/` 的第三方扩展目录，并在 `build/CMakeLists.txt` 的 `THIRDPART_SRC` 中加入 `pb.c`（以及在 `i64lib`/导出符号表中确保 `luaopen_pb` 以 `LUA_API` / `__declspec(dllexport)` 导出）；
    - 通过本机 CMake + Visual Studio 2019 (`-G "Visual Studio 16 2019" -A x64`) 编译 `Release` 版本（默认即 Lua 5.3）；
-   - 将生成的 `xlua.dll` 拷贝至 `client_unity/Assets/Plugins/x86_64/xlua.dll`，同时将官方 `Tencent/xLua/Assets/XLua` 完整导入 `client_unity/Assets/XLua`。
+   - 将生成的 `xlua.dll` 拷贝至 `client_unity_xlua/Assets/Plugins/x86_64/xlua.dll`，同时将官方 `Tencent/xLua/Assets/XLua` 完整导入 `client_unity_xlua/Assets/XLua`。
 2. C# 侧注册 `luaopen_pb`（`Assets/Scripts/Lua/LuaPbBridge.cs`）：
    ```csharp
    namespace XLua.LuaDLL
@@ -237,7 +237,7 @@ dotnet "%LUBAN_DLL%" ^
     -x outputCodeDir="%UNITY_CODE_OUT%"
 ```
 
-- `UNITY_CODE_OUT` 与 `UNITY_DATA_OUT` 均输出至 `client_unity\Assets\LuaScripts\Config\Gen`：
+- `UNITY_CODE_OUT` 与 `UNITY_DATA_OUT` 均输出至 `client_unity_xlua\Assets\LuaScripts\Config\Gen`：
   - `schema.lua`（元信息：`enums`、`beans`、`tables`）
   - `tbglobalconfig.lua`（`mode = 'one'`，单行竖表）
   - `tbrankconfig.lua`（`mode = 'map'`，主键 `rankId`）
@@ -269,7 +269,7 @@ dotnet "%LUBAN_DLL%" ^
 
 ### 6.1 C# 底座核心模块与加密线协议对齐
 
-1. **`CryptClientCodec.cs`**（与 `client/src/net/cryptClientCodec.ts` 及服务端 `CryptSession` 字节级对齐）：
+1. **`CryptClientCodec.cs`**（与 `client_vue/src/net/cryptClientCodec.ts` 及服务端 `CryptSession` 字节级对齐）：
    - **密钥生成与公钥导出**：`RSA.Create(1024)`，由于 Unity 2022 .NET Standard 2.1 中需确保稳定导出 **X.509 SubjectPublicKeyInfo (SPKI) DER**，使用 `ExportSubjectPublicKeyInfo()`（若目标 profile 缺失该方法则用极简纯 C# ASN.1 DER 编码器包装 `RSAParameters.Modulus` + `Exponent`，50 行以内零外部依赖），前置 `varint32` 长度头作为握手首包发送。
    - **密钥协商**：收到服务端首个 `varint32` 帧后，使用 `rsa.Decrypt(frameBody, RSAEncryptionPadding.Pkcs1)` 解密得到 16 字节原始 AES-128 密钥。
    - **全帧加解密**：握手完成后，收发每帧采用 `Aes`（`CipherMode.ECB`、`PaddingMode.PKCS7`、KeySize=128，注：16 字节块下 PKCS7 与 Java/forge PKCS5 字节级完全等价）+ `varint32` 长度前缀；内部维护粘包/半包 `MemoryStream` 缓冲，支持任意分片合并拆包。
@@ -309,7 +309,7 @@ flowchart TB
     UIMgr --> ResCS["C# ResourceLoader"]
 ```
 
-- **`GameStore.lua`**（1:1 对齐 `client/src/stores/gameStore.ts`）：
+- **`GameStore.lua`**（1:1 对齐 `client_vue/src/stores/gameStore.ts`）：
   - 维护全部状态：`screen`（`login`/`lobby`/`room`）、`loading`、`player`、`serverTimeOffset`、`matching`/`queueSize`、`roomId`/`boardSize`/`board`/`seats`/`currentTurn`/`lastMove`/`totalSteps`/`roomFinished`/`pendingDrawOfferBy`/`incomingDrawFrom`/`roomChats`/`gameOver`、`shopDay`/`shopItems`、`rankType`/`rankEntries`/`myRank`/`myRankScore`、`replayList`/`currentReplaySummary`/`currentReplayActions`。
   - 通过 `LuaManager` 的每帧 `Update(dt)` 驱动：
     - 10 秒周期发送 `HeartBeatReq { clientTime = nowMs }`；
@@ -348,7 +348,7 @@ flowchart TB
 | `Resources/ToastUI.prefab` | 全局提示 | `App.vue` `.toast` | 顶部居中圆角胶囊提示条（`info`/`ok`/`error` 三色配色，3.6 秒自动渐隐销毁） |
 | `Resources/WaitingUI.prefab` | 全局遮罩 | `store.loading` | 半透明防穿透遮罩 + 居中状态文字（如「正在握手并进入 1 服...」） |
 
-### 7.3 「清风棋亭」色彩规范（1:1 提取自 `client/src/style.css`）
+### 7.3 「清风棋亭」色彩规范（1:1 提取自 `client_vue/src/style.css`）
 
 | 语义元素 | Hex 色值 | 用途 |
 | --- | --- | --- |
@@ -387,12 +387,12 @@ flowchart TB
 审核通过后，按以下 6 个里程碑顺序推进：
 
 1. **阶段一：原生库与基础工程初始化**
-   - 搭建 `client_unity/` Unity 2022.3.62f3c1 工程骨架与 `.gitignore`；
+   - 搭建 `client_unity_xlua/` Unity 2022.3.62f3c1 工程骨架与 `.gitignore`；
    - 运行 `NativeBuild/build_xlua_pb_win64.bat` 编译集成 `luaopen_pb` 的 `Assets/Plugins/x86_64/xlua.dll`，接入官方 `Assets/XLua`。
 2. **阶段二：协议与 Luban 双端导表管线**
    - 升级 `protobuf/导出协议.bat` 并执行，产出 Vue 协议与 Unity `game_proto.pb.bytes` + `ProtoDefs.lua`；
    - 升级 `excel/导出配置.bat` 并执行，产出服务端 Rust/JSON、Vue TS/JSON 与 Unity Lua 配置表；
-   - 补齐 Vue 客户端（`client/`）对 Luban 配置表的接入并执行 `npm run build` 验证。
+   - 补齐 Vue 客户端（`client_vue/`）对 Luban 配置表的接入并执行 `npm run build` 验证。
 3. **阶段三：C# 底座与加密长连接**
    - 实现 `Main`、`LuaManager`、`LuaPbBridge`、`ResourceLoader`、`FontManager`、`UIRuntimeHelper`、`CryptClientCodec`、`HttpManager`、`WebSocketManager`、`XLuaGenConfig`、`LuaBuildProcessor`、`WindowsBuildTool`。
 4. **阶段四：Editor UI 生成器与 Prefab 构建**
@@ -403,7 +403,7 @@ flowchart TB
    - **验收项 ①（导出脚本）**：`protobuf\导出协议.bat` 与 `excel\导出配置.bat` 均可一键零错执行并生成预期产物；
    - **验收项 ②（Unity CLI 编译与生成）**：`Unity.exe -batchmode -quit` 零 C# 编译报错，自动完成 `Boot.unity` + 全部 `Resources/*.prefab` 生成与 xLua GenCode 生成；
    - **验收项 ③（Windows x64 Standalone 打包与核心闭环自检）**：通过 Unity CLI 打出可运行的 Windows x64 `.exe` 包，并通过自动化测试/启动自检验证 `xlua.dll` 加载、`pb.load("game_proto.pb.bytes")` 编解码全量消息、`ConfigManager` 读取 Luban Lua 配置表与 `CryptClientCodec` RSA/AES 加解密闭环全部零报错通过；
-   - **验收项 ④（Vue 客户端构建）**：`client/` 下执行 `npm run build`（`vue-tsc --noEmit && vite build`）零报错通过。
+   - **验收项 ④（Vue 客户端构建）**：`client_vue/` 下执行 `npm run build`（`vue-tsc --noEmit && vite build`）零报错通过。
 
 ---
 

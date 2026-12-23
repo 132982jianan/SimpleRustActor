@@ -14,10 +14,10 @@ if "%LUBAN_DLL%"=="" (
 set "SERVER_DATA_OUT=%REPO_ROOT%\server\common\resources\config\json"
 set "SERVER_CODE_TMP=%EXCEL_ROOT%.tmp_rust_cfg"
 set "SERVER_CODE_OUT=%REPO_ROOT%\server\common\src\cfg"
-set "CLIENT_DATA_OUT=%REPO_ROOT%\client\src\config\json"
-set "CLIENT_CODE_OUT=%REPO_ROOT%\client\src\config\gen"
-set "UNITY_LUA_DATA_OUT=%REPO_ROOT%\client_unity\Assets\LuaScripts\Config\Data"
-set "UNITY_LUA_CODE_OUT=%REPO_ROOT%\client_unity\Assets\LuaScripts\Config\Gen"
+set "CLIENT_DATA_OUT=%REPO_ROOT%\client_vue\src\config\json"
+set "CLIENT_CODE_OUT=%REPO_ROOT%\client_vue\src\config\gen"
+set "UNITY_LUA_DATA_OUT=%REPO_ROOT%\client_unity_xlua\Assets\LuaScripts\Config\Data"
+set "UNITY_LUA_CODE_OUT=%REPO_ROOT%\client_unity_xlua\Assets\LuaScripts\Config\Gen"
 
 if not exist "%LUBAN_DLL%" (
     echo [ERROR] 未找到 Luban.dll: "%LUBAN_DLL%"
@@ -102,8 +102,8 @@ if "%USE_DOCKER%"=="0" (
     docker run --rm -v "%REPO_ROOT%:/workspace" -w /workspace/excel mcr.microsoft.com/dotnet/runtime:8.0 ^
         dotnet /workspace/excel/Tools/Luban/Luban.dll ^
         -t client -c typescript-json -d json --conf /workspace/excel/luban.conf ^
-        -x outputDataDir=/workspace/client/src/config/json ^
-        -x outputCodeDir=/workspace/client/src/config/gen
+        -x outputDataDir=/workspace/client_vue/src/config/json ^
+        -x outputCodeDir=/workspace/client_vue/src/config/gen
     if errorlevel 1 (
         echo [ERROR] Docker Vue 前端配置导出失败
         exit /b 1
@@ -112,8 +112,8 @@ if "%USE_DOCKER%"=="0" (
     docker run --rm -v "%REPO_ROOT%:/workspace" -w /workspace/excel mcr.microsoft.com/dotnet/runtime:8.0 ^
         dotnet /workspace/excel/Tools/Luban/Luban.dll ^
         -t client -c lua-lua -d lua --conf /workspace/excel/luban.conf ^
-        -x outputDataDir=/workspace/client_unity/Assets/LuaScripts/Config/Data ^
-        -x outputCodeDir=/workspace/client_unity/Assets/LuaScripts/Config/Gen
+        -x outputDataDir=/workspace/client_unity_xlua/Assets/LuaScripts/Config/Data ^
+        -x outputCodeDir=/workspace/client_unity_xlua/Assets/LuaScripts/Config/Gen
     if errorlevel 1 (
         echo [ERROR] Docker Unity Lua 配置导出失败
         exit /b 1

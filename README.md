@@ -155,7 +155,7 @@
 
 ```mermaid
 flowchart LR
-    Client["Vue 3 玩家端<br/>(client/)"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
+    Client["Vue 3 玩家端<br/>(client_vue/)"] -->|HTTP GET /game| Portal["Portal 入口服<br/>:20000"]
     Client <-->|WS RSA/AES + Protobuf| Game["Game 逻辑接入服 ×2<br/>:20100 / :20101"]
     InsightWeb["Vue 3 运维台<br/>(server/insight_web/)"] -->|HTTP /api/*| Insight["Insight 运维服<br/>:20900"]
 
@@ -193,7 +193,8 @@ flowchart LR
 ```text
 SimpleRustActor/
 ├── biz/                        # 架构设计文档（01_SimpleRustActor框架与经典五子棋架构设计.md）
-├── client/                     # Vue 3 + Vite + TypeScript + Pinia 玩家端（清风棋亭）
+├── client_vue/                 # Vue 3 + Vite + TypeScript + Pinia 玩家端（清风棋亭）
+├── client_unity_xlua/          # Unity 2022 + xLua + lua-protobuf 玩家端（清风棋亭）
 ├── docs/images/                # README 实机运行截图
 ├── protobuf/                   # 客户端（8 个）与服务端内部 RPC（5 个）Protobuf 定义 + 导出协议.bat
 ├── excel/                      # 自包含 Luban 4.11 + 6 张策划配置表 + 导出配置.bat
@@ -257,7 +258,7 @@ start.bat
 
 ```bash
 # 玩家客户端（默认端口 5173，打开两个浏览器窗口即可双人对弈）
-cd client
+cd client_vue
 npm install
 npm run dev
 

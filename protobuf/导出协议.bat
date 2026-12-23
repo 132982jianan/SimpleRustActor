@@ -4,10 +4,10 @@ setlocal EnableExtensions EnableDelayedExpansion
 
 set "SCRIPT_DIR=%~dp0"
 set "ROOT_DIR=%SCRIPT_DIR%.."
-set "CLIENT_DIR=%ROOT_DIR%\client"
+set "CLIENT_DIR=%ROOT_DIR%\client_vue"
 set "PROTO_CLIENT_DIR=%SCRIPT_DIR%client"
 set "OUT_DIR=%CLIENT_DIR%\src\proto"
-set "UNITY_PROTO_OUT=%ROOT_DIR%\client_unity\Assets\LuaScripts\Proto"
+set "UNITY_PROTO_OUT=%ROOT_DIR%\client_unity_xlua\Assets\LuaScripts\Proto"
 
 if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 if not exist "%UNITY_PROTO_OUT%" mkdir "%UNITY_PROTO_OUT%"
@@ -26,7 +26,7 @@ echo [protobuf] 1/2 正在导出 Vue 静态 JS/TS 协议代码...
 
 pushd "%CLIENT_DIR%"
 if not exist "node_modules\.bin\pbjs.cmd" (
-    echo [protobuf] 未检测到 protobufjs-cli，请先在 client 目录执行 npm install
+    echo [protobuf] 未检测到 protobufjs-cli，请先在 client_vue 目录执行 npm install
     popd
     exit /b 1
 )

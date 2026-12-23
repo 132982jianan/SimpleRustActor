@@ -2,7 +2,7 @@
 
 > **文档状态**：待审核（编码前研发共识）  
 > **参考蓝本**：`E:\03_my_github\SimpleKtActor`（目录结构、五类节点拓扑、组合式 Actor 并发语义、线协议、配置表与部署体验）  
-> **业务范围**：不做其它子游戏与复杂社交子系统，聚焦**经典五子棋完整业务闭环** + **1:1 复刻周边工程生态**（`server/`、`protobuf/`、`excel/`、`client/`、`insight_web/`、`deploy/`）
+> **业务范围**：不做其它子游戏与复杂社交子系统，聚焦**经典五子棋完整业务闭环** + **1:1 复刻周边工程生态**（`server/`、`protobuf/`、`excel/`、`client_vue/`、`insight_web/`、`deploy/`）
 
 ---
 
@@ -16,7 +16,7 @@
 | **五类节点拓扑** | `portal`（入口服）、`game`（逻辑与接入服，默认 2 节点）、`center`（匹配与房间路由服，唯一）、`room`（纯内存五子棋对局服，默认 2 节点）、`insight`（分布式时钟/集群巡检/热重载运维服，唯一） |
 | **基础设施栈** | `qingpan/rnacos:stable`（Rust 版 Nacos，gRPC `:9848` + HTTP `:8848` + Web `:10848`）、`MongoDB 5.0.14`、`Redis 7.0.15`、Docker Compose 全容器化构建与一键有序启停 |
 | **核心业务闭环** | 登录 / 1 服选服 / 跨服 MongoDB 原子占位互踢；五子棋 15×15 无禁手匹配、落子、认输、求和、纯内存不断线判负重连、房间聊天（近 50 条）、72 逻辑小时终局棋谱回放；玩家豆子（初始 1000）与竞技积分（初始 1000）；双维度排行榜（积分榜 / 豆子榜，Redis ZSet）；基础商城（免费每日领豆 + 模拟购豆，按上海逻辑日限购） |
-| **1:1 工程生态** | `server/`（Cargo Workspace 含 `robot` 压测/验收客户端）、`protobuf/`（客户端与 RPC 协议 + 前端静态导出脚本）、`excel/`（自包含 Luban 4.11.0，支持 `rust-json` + `typescript-json` 与 Docker `.NET 8` 自动兜底）、`client/`（Vue 3 五子棋大厅与棋盘）、`insight_web/`（Vue 3 分布式时钟与巡检面板）、`deploy/`（Docker 构建运行、`.env` 强校验、`start.bat` / `stop.bat`） |
+| **1:1 工程生态** | `server/`（Cargo Workspace 含 `robot` 压测/验收客户端）、`protobuf/`（客户端与 RPC 协议 + 前端静态导出脚本）、`excel/`（自包含 Luban 4.11.0，支持 `rust-json` + `typescript-json` 与 Docker `.NET 8` 自动兜底）、`client_vue/`（Vue 3 五子棋大厅与棋盘）、`insight_web/`（Vue 3 分布式时钟与巡检面板）、`deploy/`（Docker 构建运行、`.env` 强校验、`start.bat` / `stop.bat`） |
 
 ### 1.2 明确排除（Out of Scope）
 
@@ -103,7 +103,7 @@ SimpleRustActor/
 │   │   ├── game_rpc.proto            # Game 节点 RPC（跨服互踢、转发下行 Push、终局结算回调）
 │   │   ├── center_rpc.proto          # Center 节点 RPC（五子棋匹配/取消、断线重连路由查询、房间路由登记/销毁）
 │   │   └── gomoku_room_rpc.proto     # Room 节点五子棋 RPC（建房、重连、离线、落子、认输、求和、房聊）
-│   └── 导出协议.bat                   # 导出 protobuf/client/*.proto 为静态 TS/JS 至 client/src/proto/
+│   └── 导出协议.bat                   # 导出 protobuf/client/*.proto 为静态 TS/JS 至 client_vue/src/proto/
 ├── server/                           # Rust Cargo Workspace 多模块服务端
 │   ├── Cargo.toml                    # Workspace 根配置与统一依赖版本管理
 │   ├── Cargo.lock
@@ -176,7 +176,7 @@ SimpleRustActor/
 │   ├── server/                       # 聚合统一启动入口 crate（产出二进制 simple-rust-actor）
 │   │   └── src/main.rs               # clap 解析 --kind / --id，注册 SIGTERM/SIGINT 优雅停机
 │   └── robot/                        # 独立加密 WS 压测与端到端验收机器人 CLI（不打入生产运行目录）
-├── client/                           # Vue 3 + Vite + TypeScript + Pinia 五子棋游戏客户端
+├── client_vue/                       # Vue 3 + Vite + TypeScript + Pinia 五子棋游戏客户端
 └── deploy/                           # 全 Docker 构建与 Compose 一键启停目录
     ├── Dockerfile.builder            # Rust 编译镜像（可选复用官方 rust 镜像 + Cargo 缓存卷）
     ├── docker-compose.yml            # rnacos / mongodb / redis / center / room1-2 / game1-2 / portal / insight
@@ -340,7 +340,7 @@ flowchart LR
 - 客户端请求 `Req` 奇数、响应 `Resp` / 推送 `Push` 偶数，无通用 `MsgErrorPush`（错误码统一在对应 `XxxResp.code` 返回）；
 - 内部 gRPC 与 Actor 邮箱消息严格遵循 `Ask / Answer` 后缀；
 - 协议文件保留 `SimpleKtActor` 的排布与行尾注释对齐风格；
-- `protobuf/导出协议.bat` 静态导出 `protobuf/client/*.proto` 到 `client/src/proto/`（零本机绝对路径）。
+- `protobuf/导出协议.bat` 静态导出 `protobuf/client/*.proto` 到 `client_vue/src/proto/`（零本机绝对路径）。
 
 ### 7.2 MongoDB 集合与 Redis Key 清单
 
@@ -382,5 +382,5 @@ flowchart LR
    - 实现 `NodeContext`、`ServiceRegistry`/`ServiceLifecycle`、组合式 Tokio Protobuf Actor 框架、`NacosClient`/`NacosServiceDiscovery`、`ConfigLoader` + Luban `ConfigService`/`ConfigManager`、`Mongo`/`Db`/`Redis`/`IdService`、`GameClock`、`EventService`、`tracing` + `CallOrigin`、`RpcServer`/`Cluster`/`DaemonRpcImpl`、`Axum` HTTP 封装与 WS `varint32` + `RSA/AES` 编解码。
 3. **Phase 3：五类业务节点与五子棋全链路**
    - 实现 `portal`、`insight`、`center`（`GomokuMatchActor` / `GomokuRoomMgrActor` / 过期回放清理）、`room`（`GomokuRoomActor` / `GomokuBoard` / 房间聊天 / 重连 / 结算 / 棋谱归档）与 `game`（`SessionActor` / `AccountActor` / `PlayerActor` / 商城 / 排行榜 / 五子棋与房聊转发）。
-4. **Phase 4：端到端验收（`robot` + `client` + `insight_web`）**
-   - 完成精简版 Vue 3 `client/`（五子棋大厅、棋盘、房聊、商城、排行榜、72h 回放）、`insight_web/`（调时、巡检、热重载）与 Rust `robot` 自动化端到端测试（登录互踢、匹配退豆、双人完整对局、跨 Game 断线重连、72h 回放、调时与热重载），并在全集群 Docker 环境下跑通验证。
+4. **Phase 4：端到端验收（`robot` + `client_vue` + `insight_web`）**
+   - 完成精简版 Vue 3 `client_vue/`（五子棋大厅、棋盘、房聊、商城、排行榜、72h 回放）、`insight_web/`（调时、巡检、热重载）与 Rust `robot` 自动化端到端测试（登录互踢、匹配退豆、双人完整对局、跨 Game 断线重连、72h 回放、调时与热重载），并在全集群 Docker 环境下跑通验证。
