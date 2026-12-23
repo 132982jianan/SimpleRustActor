@@ -111,13 +111,13 @@ namespace SimpleRustActor.Editor
             GameObject root = CreateWindowRoot("LoginUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBgDeep);
 
-            RectTransform card = CreatePanel(cover, "Card", ColCard, new Vector2(460, 440));
+            RectTransform card = CreatePanel(cover, "Card", ColCard, new Vector2(460, 468));
             AddOutline(card.gameObject, new Color(0.96f, 0.62f, 0.04f, 0.35f), 1.5f);
             var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(34, 34, 30, 30);
+            vlg.padding = new RectOffset(34, 34, 28, 28);
             vlg.spacing = 12;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
@@ -164,20 +164,21 @@ namespace SimpleRustActor.Editor
 
             CreateTopBar(cover, out RectTransform left, out RectTransform right);
             Text logo = CreateText(left, "LogoText", "清风棋亭", 22, ColGold, TextAnchor.MiddleLeft, true);
-            AddLayoutElement(logo.gameObject, 36, 98);
+            logo.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddLayoutElement(logo.gameObject, 36, 98, 36, 98);
 
-            RectTransform sectorPill = CreatePill(left, "SectorPill", "SectorText", "1服", ColChip, ColTextSecondary, 56, 28, out Text sectorText);
-            AddLayoutElement(sectorPill.gameObject, 28, 56);
+            RectTransform sectorPill = CreatePill(left, "SectorPill", "SectorText", "1服", ColChip, ColTextSecondary, 56, 30, out Text sectorText);
+            AddLayoutElement(sectorPill.gameObject, 30, 56, 30, 56);
 
-            RectTransform clockPill = CreatePill(left, "ClockPill", "ClockText", "逻辑时钟 --", ColChip, ColTextSecondary, 240, 28, out Text clockText);
-            AddLayoutElement(clockPill.gameObject, 28, 240);
+            RectTransform clockPill = CreatePill(left, "ClockPill", "ClockText", "逻辑时钟 --", ColChip, ColTextSecondary, 248, 30, out Text clockText);
+            AddLayoutElement(clockPill.gameObject, 30, 248, 30, 248);
 
-            Text nickVal = CreateStatChip(right, "NicknameChip", "棋手", "--", ColTextPrimary, 130);
-            Text beansVal = CreateStatChip(right, "BeansChip", "欢乐豆", "0", ColGoldLight, 120);
-            Text scoreVal = CreateStatChip(right, "ScoreChip", "积分", "1000", ColJade, 110);
-            Text statsVal = CreateStatChip(right, "StatsChip", "战绩", "0胜 0负 0和", ColTextPrimary, 160);
+            Text nickVal = CreateStatChip(right, "NicknameChip", "棋手", "--", ColTextPrimary, 108);
+            Text beansVal = CreateStatChip(right, "BeansChip", "欢乐豆", "0", ColGoldLight, 108);
+            Text scoreVal = CreateStatChip(right, "ScoreChip", "积分", "1000", ColJade, 96);
+            Text statsVal = CreateStatChip(right, "StatsChip", "战绩", "0胜 0负 0和", ColTextPrimary, 152);
             Button logoutBtn = CreateButton(right, "LogoutBtn", "退出", ColGhostBtn, ColTextPrimary, 34, 14, true, out _);
-            AddLayoutElement(logoutBtn.gameObject, 34, 72);
+            AddLayoutElement(logoutBtn.gameObject, 34, 72, 34, 72);
 
             RectTransform body = CreateRect(cover, "Body", Vector2.zero);
             body.anchorMin = new Vector2(0.5f, 0.5f);
@@ -187,7 +188,7 @@ namespace SimpleRustActor.Editor
             var bodyVlg = body.gameObject.AddComponent<VerticalLayoutGroup>();
             bodyVlg.spacing = 24;
             bodyVlg.childControlWidth = true;
-            bodyVlg.childControlHeight = false;
+            bodyVlg.childControlHeight = true;
             bodyVlg.childForceExpandWidth = true;
             bodyVlg.childForceExpandHeight = false;
 
@@ -199,11 +200,12 @@ namespace SimpleRustActor.Editor
             heroVlg.spacing = 14;
             heroVlg.childAlignment = TextAnchor.MiddleCenter;
             heroVlg.childControlWidth = true;
-            heroVlg.childControlHeight = false;
+            heroVlg.childControlHeight = true;
             heroVlg.childForceExpandWidth = false;
+            heroVlg.childForceExpandHeight = false;
 
             RectTransform orn = CreatePill(hero, "Ornament", "Text", "五子连珠", ColGoldSoft, ColGoldLight, 110, 28, out _);
-            AddLayoutElement(orn.gameObject, 28, 110);
+            AddLayoutElement(orn.gameObject, 28, 110, 28, 110);
 
             Text heroTitle = CreateText(hero, "TitleText", "经典五子棋 · 双人快速匹配", 28, ColTextPrimary, TextAnchor.MiddleCenter, true);
             AddLayoutElement(heroTitle.gameObject, 38, 700);
@@ -212,20 +214,24 @@ namespace SimpleRustActor.Editor
             AddLayoutElement(heroDesc.gameObject, 28, 860);
 
             Button startBtn = CreateButton(hero, "StartMatchBtn", "开始快速匹配（入场 50 豆）", ColGold, ColTextDark, 50, 17, true, out Text startBtnText);
-            AddLayoutElement(startBtn.gameObject, 50, 320);
+            AddLayoutElement(startBtn.gameObject, 50, 320, 50, 320);
 
-            RectTransform matchingBox = CreatePanel(hero, "MatchingBox", ColInputBg, new Vector2(500, 52));
-            AddLayoutElement(matchingBox.gameObject, 52, 500);
+            RectTransform matchingBox = CreatePanel(hero, "MatchingBox", ColInputBg, new Vector2(560, 56));
+            AddLayoutElement(matchingBox.gameObject, 56, 560, 56, 560);
             var mHlg = matchingBox.gameObject.AddComponent<HorizontalLayoutGroup>();
-            mHlg.padding = new RectOffset(18, 18, 6, 6);
-            mHlg.spacing = 14;
+            mHlg.padding = new RectOffset(20, 16, 8, 8);
+            mHlg.spacing = 16;
             mHlg.childAlignment = TextAnchor.MiddleCenter;
-            mHlg.childControlWidth = false;
-            mHlg.childControlHeight = false;
+            mHlg.childControlWidth = true;
+            mHlg.childControlHeight = true;
+            mHlg.childForceExpandWidth = false;
+            mHlg.childForceExpandHeight = false;
             Text qTxt = CreateText(matchingBox, "QueueText", "正在匹配棋友（队列人数：1）...", 15, ColGoldLight, TextAnchor.MiddleLeft, false);
-            AddLayoutElement(qTxt.gameObject, 36, 290);
+            qTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var qLe = AddLayoutElement(qTxt.gameObject, 36, -1, 36, 300);
+            qLe.flexibleWidth = 1f;
             Button cancelBtn = CreateButton(matchingBox, "CancelMatchBtn", "取消匹配并退豆", ColDanger, Color.white, 36, 14, true, out _);
-            AddLayoutElement(cancelBtn.gameObject, 36, 150);
+            AddLayoutElement(cancelBtn.gameObject, 36, 152, 36, 152);
             matchingBox.gameObject.SetActive(false);
 
             RectTransform quickGrid = CreateRect(body, "QuickGrid", new Vector2(960, 170));
@@ -273,20 +279,21 @@ namespace SimpleRustActor.Editor
 
             CreateTopBar(cover, out RectTransform left, out RectTransform right);
             Text roomTitle = CreateText(left, "RoomTitleText", "房间 #0", 20, ColGold, TextAnchor.MiddleLeft, true);
-            AddLayoutElement(roomTitle.gameObject, 34, 130);
+            roomTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddLayoutElement(roomTitle.gameObject, 34, -1, 34, 110);
 
             RectTransform turnBadge = CreatePill(left, "TurnBadge", "TurnText", "等待对局开始...", ColChip, ColTextPrimary, 260, 32, out Text turnText);
-            AddLayoutElement(turnBadge.gameObject, 32, 260);
+            AddLayoutElement(turnBadge.gameObject, 32, 260, 32, 260);
 
             RectTransform stepPill = CreatePill(left, "StepPill", "StepText", "第 0 手", ColChip, ColTextSecondary, 90, 30, out Text stepText);
-            AddLayoutElement(stepPill.gameObject, 30, 90);
+            AddLayoutElement(stepPill.gameObject, 30, 90, 30, 90);
 
             Button drawBtn = CreateButton(right, "OfferDrawBtn", "求和", ColGhostBtn, ColTextPrimary, 36, 14, true, out _);
-            AddLayoutElement(drawBtn.gameObject, 36, 86);
+            AddLayoutElement(drawBtn.gameObject, 36, 86, 36, 86);
             Button resignBtn = CreateButton(right, "ResignBtn", "认输", ColDanger, Color.white, 36, 14, true, out _);
-            AddLayoutElement(resignBtn.gameObject, 36, 86);
+            AddLayoutElement(resignBtn.gameObject, 36, 86, 36, 86);
             Button backBtn = CreateButton(right, "ReturnLobbyBtn", "返回大厅", ColGold, ColTextDark, 36, 14, true, out _);
-            AddLayoutElement(backBtn.gameObject, 36, 110);
+            AddLayoutElement(backBtn.gameObject, 36, 110, 36, 110);
             backBtn.gameObject.SetActive(false);
 
             RectTransform mainArea = CreateRect(cover, "MainArea", Vector2.zero);
@@ -300,13 +307,16 @@ namespace SimpleRustActor.Editor
             boardStage.anchorMax = new Vector2(1, 1);
             boardStage.offsetMin = Vector2.zero;
             boardStage.offsetMax = new Vector2(-360, 0);
+            var stageVlg = boardStage.gameObject.AddComponent<VerticalLayoutGroup>();
+            stageVlg.spacing = 12;
+            stageVlg.childAlignment = TextAnchor.MiddleCenter;
+            stageVlg.childControlWidth = true;
+            stageVlg.childControlHeight = true;
+            stageVlg.childForceExpandWidth = false;
+            stageVlg.childForceExpandHeight = false;
 
-            RectTransform playersStrip = CreateRect(boardStage, "PlayersStrip", Vector2.zero);
-            playersStrip.anchorMin = new Vector2(0.5f, 1);
-            playersStrip.anchorMax = new Vector2(0.5f, 1);
-            playersStrip.pivot = new Vector2(0.5f, 1);
-            playersStrip.sizeDelta = new Vector2(540, 62);
-            playersStrip.anchoredPosition = new Vector2(0, -4);
+            RectTransform playersStrip = CreateRect(boardStage, "PlayersStrip", new Vector2(544, 62));
+            AddLayoutElement(playersStrip.gameObject, 62, 544, 62, 544);
             var pHlg = playersStrip.gameObject.AddComponent<HorizontalLayoutGroup>();
             pHlg.spacing = 14;
             pHlg.childControlWidth = true;
@@ -318,14 +328,13 @@ namespace SimpleRustActor.Editor
             CreateSeatCard(playersStrip, "Seat1", refs);
 
             RectTransform gobanFrame = CreatePanel(boardStage, "GobanFrame", Hex("#5B3B14"), new Vector2(544, 544));
-            gobanFrame.anchorMin = new Vector2(0.5f, 0.5f);
-            gobanFrame.anchorMax = new Vector2(0.5f, 0.5f);
-            gobanFrame.anchoredPosition = new Vector2(0, -34);
+            AddLayoutElement(gobanFrame.gameObject, 544, 544, 544, 544);
 
             var boardTexGo = new GameObject("BoardTexture", typeof(RectTransform), typeof(RawImage));
             boardTexGo.transform.SetParent(gobanFrame, false);
             StretchFull(boardTexGo.GetComponent<RectTransform>(), 4);
             RawImage boardRawImg = boardTexGo.GetComponent<RawImage>();
+            boardRawImg.raycastTarget = false;
 
             RectTransform cellsLayer = CreateRect(gobanFrame, "CellsLayer", Vector2.zero);
             StretchFull(cellsLayer, 4);
@@ -347,12 +356,12 @@ namespace SimpleRustActor.Editor
 
             ScrollRect chatScroll = CreateVerticalScroll(chatPanel, "ChatScroll", new Vector2(10, 62), new Vector2(-10, -48), 6);
             RectTransform chatItem = CreateRect(chatScroll.content, "ItemTemplate", new Vector2(0, 24));
-            var cFitter = chatItem.gameObject.AddComponent<ContentSizeFitter>();
-            cFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var cVlg = chatItem.gameObject.AddComponent<VerticalLayoutGroup>();
             cVlg.padding = new RectOffset(4, 4, 2, 2);
             cVlg.childControlWidth = true;
             cVlg.childControlHeight = true;
+            cVlg.childForceExpandWidth = true;
+            cVlg.childForceExpandHeight = false;
             Text chatTxt = CreateText(chatItem, "LineText", "棋手: 你好", 14, ColTextPrimary, TextAnchor.UpperLeft, false);
             chatTxt.supportRichText = true;
             chatTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -380,7 +389,7 @@ namespace SimpleRustActor.Editor
             var ciLe = chatInput.gameObject.GetComponent<LayoutElement>() ?? chatInput.gameObject.AddComponent<LayoutElement>();
             ciLe.flexibleWidth = 1;
             Button sendBtn = CreateButton(inputRow, "SendChatBtn", "发送", ColGold, ColTextDark, 36, 14, true, out _);
-            AddLayoutElement(sendBtn.gameObject, 36, 72);
+            AddLayoutElement(sendBtn.gameObject, 36, 72, 36, 72);
 
             refs.SetEntry("RoomTitleText", roomTitle);
             refs.SetEntry("TurnBadgeImg", turnBadge.GetComponent<Image>());
@@ -409,13 +418,15 @@ namespace SimpleRustActor.Editor
             GameObject root = CreateWindowRoot("DrawOfferModalUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBackdrop);
 
-            RectTransform dlg = CreatePanel(cover, "Dialog", ColCard, new Vector2(440, 220));
+            RectTransform dlg = CreatePanel(cover, "Dialog", ColCard, new Vector2(440, 224));
             AddOutline(dlg.gameObject, new Color(0.96f, 0.62f, 0.04f, 0.4f), 1.5f);
             var vlg = dlg.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(28, 28, 26, 26);
             vlg.spacing = 16;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
 
             Text title = CreateText(dlg, "TitleText", "对手发起求和", 22, ColGoldLight, TextAnchor.MiddleCenter, true);
             AddLayoutElement(title.gameObject, 32);
@@ -428,13 +439,15 @@ namespace SimpleRustActor.Editor
             var hlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 16;
             hlg.childAlignment = TextAnchor.MiddleCenter;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
 
             Button acceptBtn = CreateButton(actions, "AcceptBtn", "同意和棋", ColGold, ColTextDark, 42, 15, true, out _);
-            AddLayoutElement(acceptBtn.gameObject, 42, 140);
+            AddLayoutElement(acceptBtn.gameObject, 42, 140, 42, 140);
             Button rejectBtn = CreateButton(actions, "RejectBtn", "拒绝继续", ColGhostBtn, ColTextPrimary, 42, 15, true, out _);
-            AddLayoutElement(rejectBtn.gameObject, 42, 140);
+            AddLayoutElement(rejectBtn.gameObject, 42, 140, 42, 140);
 
             refs.SetEntry("DescText", desc);
             refs.SetEntry("AcceptBtn", acceptBtn);
@@ -456,7 +469,9 @@ namespace SimpleRustActor.Editor
             vlg.padding = new RectOffset(28, 28, 24, 24);
             vlg.spacing = 12;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
 
             Text title = CreateText(dlg, "TitleText", "对局结束", 26, ColGoldLight, TextAnchor.MiddleCenter, true);
             AddLayoutElement(title.gameObject, 36);
@@ -482,7 +497,9 @@ namespace SimpleRustActor.Editor
             var tbVlg = tbody.gameObject.AddComponent<VerticalLayoutGroup>();
             tbVlg.spacing = 8;
             tbVlg.childControlWidth = true;
-            tbVlg.childControlHeight = false;
+            tbVlg.childControlHeight = true;
+            tbVlg.childForceExpandWidth = true;
+            tbVlg.childForceExpandHeight = false;
 
             RectTransform rowTpl = CreatePanel(tbody, "RowTemplate", ColChip, new Vector2(0, 44));
             AddLayoutElement(rowTpl.gameObject, 44);
@@ -503,10 +520,12 @@ namespace SimpleRustActor.Editor
             AddLayoutElement(actions.gameObject, 46);
             var aHlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
             aHlg.childAlignment = TextAnchor.MiddleCenter;
-            aHlg.childControlWidth = false;
-            aHlg.childControlHeight = false;
+            aHlg.childControlWidth = true;
+            aHlg.childControlHeight = true;
+            aHlg.childForceExpandWidth = false;
+            aHlg.childForceExpandHeight = false;
             Button retBtn = CreateButton(actions, "ReturnLobbyBtn", "返回大厅", ColGold, ColTextDark, 44, 16, true, out _);
-            AddLayoutElement(retBtn.gameObject, 44, 180);
+            AddLayoutElement(retBtn.gameObject, 44, 180, 44, 180);
 
             refs.SetEntry("TitleText", title);
             refs.SetEntry("ReasonText", reason);
@@ -543,10 +562,12 @@ namespace SimpleRustActor.Editor
             RectTransform card = CreatePanel(grid, "CardTemplate", ColCardSoft, new Vector2(372, 170));
             AddOutline(card.gameObject, new Color(1, 1, 1, 0.1f), 1f);
             var cVlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            cVlg.padding = new RectOffset(20, 20, 16, 16);
-            cVlg.spacing = 10;
+            cVlg.padding = new RectOffset(20, 20, 14, 14);
+            cVlg.spacing = 8;
             cVlg.childControlWidth = true;
-            cVlg.childControlHeight = false;
+            cVlg.childControlHeight = true;
+            cVlg.childForceExpandWidth = true;
+            cVlg.childForceExpandHeight = false;
 
             Text nameTxt = CreateText(card, "NameText", "每日赠礼", 18, ColTextPrimary, TextAnchor.MiddleLeft, true);
             AddLayoutElement(nameTxt.gameObject, 26);
@@ -702,7 +723,9 @@ namespace SimpleRustActor.Editor
             iVlg.padding = new RectOffset(12, 12, 8, 8);
             iVlg.spacing = 4;
             iVlg.childControlWidth = true;
-            iVlg.childControlHeight = false;
+            iVlg.childControlHeight = true;
+            iVlg.childForceExpandWidth = true;
+            iVlg.childForceExpandHeight = false;
             Text iTitle = CreateText(itemTpl, "TitleText", "棋谱 #1 · [黑]A vs [白]B", 14, ColTextPrimary, TextAnchor.MiddleLeft, true);
             AddLayoutElement(iTitle.gameObject, 24);
             Text iMeta = CreateText(itemTpl, "MetaText", "12 手 · 终局 12/23 10:00", 12, ColTextMuted, TextAnchor.MiddleLeft, false);
@@ -731,11 +754,13 @@ namespace SimpleRustActor.Editor
             var vVlg = viewerRoot.gameObject.AddComponent<VerticalLayoutGroup>();
             vVlg.spacing = 10;
             vVlg.childAlignment = TextAnchor.MiddleCenter;
-            vVlg.childControlWidth = false;
-            vVlg.childControlHeight = false;
+            vVlg.childControlWidth = true;
+            vVlg.childControlHeight = true;
+            vVlg.childForceExpandWidth = false;
+            vVlg.childForceExpandHeight = false;
 
             RectTransform gobanFrame = CreatePanel(viewerRoot, "GobanFrame", Hex("#5B3B14"), new Vector2(400, 400));
-            AddLayoutElement(gobanFrame.gameObject, 400, 400);
+            AddLayoutElement(gobanFrame.gameObject, 400, 400, 400, 400);
             var btGo = new GameObject("BoardTexture", typeof(RectTransform), typeof(RawImage));
             btGo.transform.SetParent(gobanFrame, false);
             StretchFull(btGo.GetComponent<RectTransform>(), 4);
@@ -744,26 +769,29 @@ namespace SimpleRustActor.Editor
             StretchFull(stonesLayer, 4);
 
             Text statusTxt = CreateText(viewerRoot, "StatusText", "开局初始棋盘", 15, ColGoldLight, TextAnchor.MiddleCenter, true);
-            AddLayoutElement(statusTxt.gameObject, 26, 560);
+            statusTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddLayoutElement(statusTxt.gameObject, 26, 560, 26, 560);
 
             RectTransform controls = CreateRect(viewerRoot, "Controls", new Vector2(560, 42));
-            AddLayoutElement(controls.gameObject, 42, 560);
+            AddLayoutElement(controls.gameObject, 42, 560, 42, 560);
             var cHlg = controls.gameObject.AddComponent<HorizontalLayoutGroup>();
             cHlg.spacing = 10;
             cHlg.childAlignment = TextAnchor.MiddleCenter;
-            cHlg.childControlWidth = false;
-            cHlg.childControlHeight = false;
+            cHlg.childControlWidth = true;
+            cHlg.childControlHeight = true;
+            cHlg.childForceExpandWidth = false;
+            cHlg.childForceExpandHeight = false;
 
             Button startBtn = CreateButton(controls, "StartBtn", "起点", ColGhostBtn, ColTextPrimary, 38, 14, true, out _);
-            AddLayoutElement(startBtn.gameObject, 38, 86);
+            AddLayoutElement(startBtn.gameObject, 38, 86, 38, 86);
             Button prevBtn = CreateButton(controls, "PrevBtn", "上一步", ColGhostBtn, ColTextPrimary, 38, 14, true, out _);
-            AddLayoutElement(prevBtn.gameObject, 38, 96);
+            AddLayoutElement(prevBtn.gameObject, 38, 96, 38, 96);
             Button playBtn = CreateButton(controls, "PlayBtn", "自动播放", ColGold, ColTextDark, 38, 14, true, out Text playBtnText);
-            AddLayoutElement(playBtn.gameObject, 38, 118);
+            AddLayoutElement(playBtn.gameObject, 38, 118, 38, 118);
             Button nextBtn = CreateButton(controls, "NextBtn", "下一步", ColGhostBtn, ColTextPrimary, 38, 14, true, out _);
-            AddLayoutElement(nextBtn.gameObject, 38, 96);
+            AddLayoutElement(nextBtn.gameObject, 38, 96, 38, 96);
             Button endBtn = CreateButton(controls, "EndBtn", "终局", ColGhostBtn, ColTextPrimary, 38, 14, true, out _);
-            AddLayoutElement(endBtn.gameObject, 38, 86);
+            AddLayoutElement(endBtn.gameObject, 38, 86, 38, 86);
 
             viewerRoot.gameObject.SetActive(false);
 
@@ -797,10 +825,11 @@ namespace SimpleRustActor.Editor
             if (raycaster != null) Object.DestroyImmediate(raycaster);
 
             RectTransform card = CreatePanel(cover, "ToastCard", ColCard, new Vector2(560, 46));
+            AddOutline(card.gameObject, new Color(1f, 1f, 1f, 0.14f), 1f);
             card.anchorMin = new Vector2(0.5f, 1);
             card.anchorMax = new Vector2(0.5f, 1);
             card.pivot = new Vector2(0.5f, 1);
-            card.anchoredPosition = new Vector2(0, -24);
+            card.anchoredPosition = new Vector2(0, -76);
             Image cardImg = card.GetComponent<Image>();
             cardImg.raycastTarget = false;
 
@@ -857,8 +886,7 @@ namespace SimpleRustActor.Editor
             var scaler = root.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             refs = root.GetComponent<UIReferenceCollector>();
             cover = CreateRect(root.transform, "Cover", Vector2.zero);
@@ -875,34 +903,48 @@ namespace SimpleRustActor.Editor
 
         private static RectTransform CreateTopBar(RectTransform cover, out RectTransform left, out RectTransform right)
         {
+            // 1. 顶部栏自身使用整行弹性水平布局，彻底避免左右区在任意宽高比下重叠
             RectTransform bar = CreatePanel(cover, "TopBar", ColTopBar, Vector2.zero);
             bar.anchorMin = new Vector2(0, 1);
             bar.anchorMax = new Vector2(1, 1);
             bar.pivot = new Vector2(0.5f, 1);
             bar.sizeDelta = new Vector2(0, 62);
             bar.anchoredPosition = Vector2.zero;
+            var barHlg = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            barHlg.padding = new RectOffset(24, 24, 0, 0);
+            barHlg.spacing = 12;
+            barHlg.childAlignment = TextAnchor.MiddleLeft;
+            barHlg.childControlWidth = true;
+            barHlg.childControlHeight = true;
+            barHlg.childForceExpandWidth = false;
+            barHlg.childForceExpandHeight = false;
 
-            left = CreateRect(bar, "Left", Vector2.zero);
-            left.anchorMin = new Vector2(0, 0);
-            left.anchorMax = new Vector2(0.5f, 1);
-            left.offsetMin = new Vector2(24, 0);
-            left.offsetMax = Vector2.zero;
+            // 2. 左侧组：启用 childControlWidth/Height 按子控件自然宽度与布局高度排版
+            left = CreateRect(bar, "Left", new Vector2(420, 62));
+            AddLayoutElement(left.gameObject, 62, -1, 62, -1);
             var lHlg = left.gameObject.AddComponent<HorizontalLayoutGroup>();
-            lHlg.spacing = 12;
+            lHlg.spacing = 10;
             lHlg.childAlignment = TextAnchor.MiddleLeft;
-            lHlg.childControlWidth = false;
-            lHlg.childControlHeight = false;
+            lHlg.childControlWidth = true;
+            lHlg.childControlHeight = true;
+            lHlg.childForceExpandWidth = false;
+            lHlg.childForceExpandHeight = false;
 
-            right = CreateRect(bar, "Right", Vector2.zero);
-            right.anchorMin = new Vector2(0.45f, 0);
-            right.anchorMax = new Vector2(1, 1);
-            right.offsetMin = Vector2.zero;
-            right.offsetMax = new Vector2(-24, 0);
+            // 3. 中间弹性占位器，将右侧状态栏推至最右端
+            RectTransform flexSpacer = CreateRect(bar, "FlexSpacer", Vector2.zero);
+            var spacerLe = AddLayoutElement(flexSpacer.gameObject, 1, -1, 1, 12);
+            spacerLe.flexibleWidth = 1f;
+
+            // 4. 右侧组：启用 childControlWidth/Height，确保状态 Chip 与退出按钮始终单行对齐
+            right = CreateRect(bar, "Right", new Vector2(560, 62));
+            AddLayoutElement(right.gameObject, 62, -1, 62, -1);
             var rHlg = right.gameObject.AddComponent<HorizontalLayoutGroup>();
-            rHlg.spacing = 10;
+            rHlg.spacing = 8;
             rHlg.childAlignment = TextAnchor.MiddleRight;
-            rHlg.childControlWidth = false;
-            rHlg.childControlHeight = false;
+            rHlg.childControlWidth = true;
+            rHlg.childControlHeight = true;
+            rHlg.childForceExpandWidth = false;
+            rHlg.childForceExpandHeight = false;
 
             return bar;
         }
@@ -941,21 +983,25 @@ namespace SimpleRustActor.Editor
             return btn;
         }
 
-        private static Text CreateStatChip(RectTransform parent, string name, string label, string value, Color valueColor, float width)
+        private static Text CreateStatChip(RectTransform parent, string name, string label, string value, Color valueColor, float minWidth)
         {
-            RectTransform chip = CreatePanel(parent, name, ColChip, new Vector2(width, 34));
-            AddLayoutElement(chip.gameObject, 34, width);
+            // 1. Chip 容器采用自适应宽度水平布局，保证长昵称或战绩自动撑开不换行
+            RectTransform chip = CreatePanel(parent, name, ColChip, new Vector2(minWidth, 34));
+            AddLayoutElement(chip.gameObject, 34, -1, 34, minWidth);
             var hlg = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(10, 10, 0, 0);
+            hlg.padding = new RectOffset(12, 12, 0, 0);
             hlg.spacing = 6;
             hlg.childAlignment = TextAnchor.MiddleCenter;
-            hlg.childControlWidth = false;
+            hlg.childControlWidth = true;
             hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
 
+            // 2. 标签与数值均禁止水平折行，交由 HorizontalLayoutGroup 按文本真实宽度分配
             Text l = CreateText(chip, "LabelText", label, 12, ColTextMuted, TextAnchor.MiddleLeft, false);
-            AddLayoutElement(l.gameObject, 34, 40);
+            l.horizontalOverflow = HorizontalWrapMode.Overflow;
             Text v = CreateText(chip, "ValueText", value, 13, valueColor, TextAnchor.MiddleLeft, true);
-            AddLayoutElement(v.gameObject, 34, width - 64);
+            v.horizontalOverflow = HorizontalWrapMode.Overflow;
             return v;
         }
 
@@ -970,7 +1016,9 @@ namespace SimpleRustActor.Editor
             vlg.padding = new RectOffset(24, 24, 22, 22);
             vlg.spacing = 10;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
 
             Text ic = CreateText(card, "IconText", icon, 22, ColGoldLight, TextAnchor.MiddleLeft, true);
             AddLayoutElement(ic.gameObject, 30);
@@ -988,20 +1036,25 @@ namespace SimpleRustActor.Editor
             hlg.padding = new RectOffset(14, 14, 8, 8);
             hlg.spacing = 12;
             hlg.childAlignment = TextAnchor.MiddleLeft;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
 
             var dotGo = new GameObject("StoneDot", typeof(RectTransform), typeof(Image));
             dotGo.transform.SetParent(card, false);
             dotGo.GetComponent<RectTransform>().sizeDelta = new Vector2(26, 26);
-            AddLayoutElement(dotGo, 26, 26);
+            AddLayoutElement(dotGo, 26, 26, 26, 26);
 
             RectTransform info = CreateRect(card, "Info", new Vector2(190, 44));
-            AddLayoutElement(info.gameObject, 44, 190);
+            var infoLe = AddLayoutElement(info.gameObject, 44, -1, 44, 140);
+            infoLe.flexibleWidth = 1f;
             var iVlg = info.gameObject.AddComponent<VerticalLayoutGroup>();
             iVlg.spacing = 2;
             iVlg.childControlWidth = true;
-            iVlg.childControlHeight = false;
+            iVlg.childControlHeight = true;
+            iVlg.childForceExpandWidth = true;
+            iVlg.childForceExpandHeight = false;
 
             Text nameTxt = CreateText(info, "NameText", "棋手", 15, ColTextPrimary, TextAnchor.MiddleLeft, true);
             AddLayoutElement(nameTxt.gameObject, 22);
@@ -1046,7 +1099,7 @@ namespace SimpleRustActor.Editor
             vlg.spacing = spacing;
             vlg.padding = new RectOffset(4, 4, 4, 4);
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
@@ -1067,7 +1120,8 @@ namespace SimpleRustActor.Editor
         private static RectTransform CreatePill(Transform parent, string name, string textName, string text, Color bg, Color fg, float w, float h, out Text labelText)
         {
             RectTransform pill = CreatePanel(parent, name, bg, new Vector2(w, h));
-            labelText = CreateText(pill, textName, text, 13, fg, TextAnchor.MiddleCenter, false);
+            labelText = CreateText(pill, textName, text, 13, fg, TextAnchor.MiddleCenter, false, 10);
+            labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
             return pill;
         }
 
@@ -1116,6 +1170,7 @@ namespace SimpleRustActor.Editor
             btn.colors = colors;
 
             labelText = CreateText(rt, "Text", label, fontSize, fg, TextAnchor.MiddleCenter, bold);
+            labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
             return btn;
         }
 
@@ -1174,11 +1229,30 @@ namespace SimpleRustActor.Editor
             rt.offsetMax = new Vector2(-inset, -inset);
         }
 
-        private static void AddLayoutElement(GameObject go, float preferredHeight, float preferredWidth = -1)
+        private static LayoutElement AddLayoutElement(
+            GameObject go,
+            float preferredHeight,
+            float preferredWidth = -1,
+            float minHeight = -1,
+            float minWidth = -1)
         {
             var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
             if (preferredHeight >= 0) le.preferredHeight = preferredHeight;
             if (preferredWidth >= 0) le.preferredWidth = preferredWidth;
+            if (minHeight >= 0) le.minHeight = minHeight;
+            if (minWidth >= 0) le.minWidth = minWidth;
+
+            var rt = go.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                Vector2 sz = rt.sizeDelta;
+                if (preferredWidth >= 0) sz.x = preferredWidth;
+                else if (minWidth >= 0 && sz.x <= 0) sz.x = minWidth;
+                if (preferredHeight >= 0) sz.y = preferredHeight;
+                else if (minHeight >= 0 && sz.y <= 0) sz.y = minHeight;
+                rt.sizeDelta = sz;
+            }
+            return le;
         }
 
         private static void AddOutline(GameObject go, Color color, float dist)

@@ -47,3 +47,4 @@ client_unity/NativeBuild/src/
 client_unity/NativeBuild/build_win64/
 client_unity/Assets/StreamingAssets/LuaScripts/
 client_unity/Assets/StreamingAssets/LuaScripts.meta
+client_unity/ProjectSettings/PackageManagerSettings.asset

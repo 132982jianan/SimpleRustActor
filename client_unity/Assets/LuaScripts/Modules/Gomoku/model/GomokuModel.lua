@@ -22,6 +22,7 @@ function GomokuModel.Reset()
 
     -- 2. 复位座位、回合、手数、求和与终局结算状态
     GomokuModel.seats = {}
+    GomokuModel.myColor = 0
     GomokuModel.currentTurn = ProtoDefs.GomokuPieceColor.GomokuPieceBlack
     GomokuModel.lastMove = nil
     GomokuModel.totalSteps = 0
@@ -33,15 +34,18 @@ end
 
 --- 查询当前登录玩家在本局中的执子颜色（1=黑 2=白 0=未知）
 function GomokuModel.GetMyColor()
-    -- 1. 获取本机玩家 ID 并在座位列表中匹配执子颜色
+    -- 1. 优先从房间座位列表中按本机玩家 ID 匹配执子颜色
     local myId = PlayerModel.GetPlayerId()
-    if myId == 0 then return 0 end
-    for i = 1, #GomokuModel.seats do
-        if GomokuModel.seats[i].playerId == myId then
-            return GomokuModel.seats[i].color or 0
+    if myId ~= 0 then
+        for i = 1, #GomokuModel.seats do
+            if GomokuModel.seats[i].playerId == myId then
+                return GomokuModel.seats[i].color or 0
+            end
         end
     end
-    return 0
+
+    -- 2. 若座位快照尚未就绪，回退使用匹配成功推送中的己方执子色
+    return GomokuModel.myColor or 0
 end
 
 --- 判断当前是否轮到本机玩家落子

@@ -84,24 +84,42 @@ end
 
 -- ==================== 内部领域事件回调（_OnEventXxx） ====================
 
---- 处理登录断线重连进房事件：复位房间模型并切入对局界面
+--- 处理登录断线重连进房事件：仅在房间号变更时复位旧模型并切入对局界面
 function GomokuCtrl._OnEventLoginEnterRoom(roomId)
-    -- 1. 复位旧房间数据并记录待恢复房间号
-    GomokuModel.Reset()
-    GomokuModel.roomId = roomId
+    -- 1. 若尚未收到该房间的全量快照，则先复位旧房间状态并记录目标房间号
+    local targetRoomId = roomId or 0
+    if GomokuModel.roomId ~= targetRoomId then
+        GomokuModel.Reset()
+        GomokuModel.roomId = targetRoomId
+    end
 
-    -- 2. 切入五子棋对弈界面等待快照推送
-    LoginCtrl.SwitchScreen(ScreenConst.Room)
+    -- 2. 切入五子棋对弈界面或触发当前房间视图刷新
+    if LoginModel.screen ~= ScreenConst.Room then
+        LoginCtrl.SwitchScreen(ScreenConst.Room)
+    else
+        EventBus.Emit(EventConst.RoomUpdatedEvent)
+    end
 end
 
---- 处理快速匹配成功事件：复位房间模型并切入新对局房间
+--- 处理快速匹配成功事件：避免覆盖先到达的房间快照，记录己方执子色并切入对局界面
 function GomokuCtrl._OnEventMatchSuccess(push)
-    -- 1. 复位旧房间数据并记录新分配房间号
-    GomokuModel.Reset()
-    GomokuModel.roomId = push.roomId or 0
+    -- 1. 仅当匹配房间号与当前已加载快照不同时才复位旧房间数据（服务端可能先推 RoomSnapshot 再推 MatchSuccess）
+    local targetRoomId = push.roomId or 0
+    if GomokuModel.roomId ~= targetRoomId then
+        GomokuModel.Reset()
+        GomokuModel.roomId = targetRoomId
+    end
+    if push.myColor and push.myColor > 0 then
+        GomokuModel.myColor = push.myColor
+    end
+    GomokuModel.gameOver = nil
 
-    -- 2. 切入五子棋对弈界面
-    LoginCtrl.SwitchScreen(ScreenConst.Room)
+    -- 2. 切入五子棋对弈界面或通知已打开的房间视图刷新
+    if LoginModel.screen ~= ScreenConst.Room then
+        LoginCtrl.SwitchScreen(ScreenConst.Room)
+    else
+        EventBus.Emit(EventConst.RoomUpdatedEvent)
+    end
 end
 
 --- 处理会话重置事件：清空房间状态数据

@@ -189,6 +189,7 @@ function GomokuRoomUI:_EnsureBoardGrid(size)
             hitImg.raycastTarget = true
 
             local btn = cellGo:AddComponent(typeof(Button))
+            btn.targetGraphic = hitImg
             btn.transition = CS.UnityEngine.UI.Selectable.Transition.None
             local cx, cy = x, y
             btn.onClick:AddListener(function()
