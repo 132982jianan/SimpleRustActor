@@ -89,6 +89,38 @@
 > [!TIP]
 > 任意两套客户端（例如左侧打开 **Vue 3** 浏览器窗口，右侧打开 **Cocos Creator 3.8.8** 预览或 **Unity** 编辑器）均可直接连入本机同一个 10 容器服务端集群，实时跨端匹配对弈、房聊、求和/认输与复盘回放。
 
+### 1. `client_vue/` · Vue 3 + Vite + TypeScript Web 客户端（联调基线）
+
+- **定位与核心栈**：`Vue 3.5` + `Vite 6.1` + `TypeScript 5.7` + `Pinia 2.3` 单页应用，零安装成本、开箱即跑，作为其余三套游戏引擎客户端的功能与「清风棋亭」视觉基线。
+- **网络与加密**：浏览器原生 `WebSocket` + `fetch /game`（内置 Vite 代理）；使用 `node-forge 1.3` 实现 1024-bit RSA X.509 SPKI DER 公钥握手、RSAES-PKCS1-V1_5 解密 AES 密钥、AES-128-ECB/PKCS7 加解密与 `varint32` 粘包/半包分帧。
+- **协议与配置表**：使用 `protobufjs 7.4` + `protobufjs-cli`（`pbjs -t static-module -w es6 --keep-case` + `pbts`）生成静态 JS/TS 协议；接入 Luban 4.11 `typescript-json`（`schema.ts` + `json/*.json`）统一驱动区服、入场豆、棋盘规格、房聊上限、商城与排行榜配置。
+- **状态与界面**：单一 `Pinia` Store（`gameStore.ts`）管理登录、心跳、逻辑时钟、匹配、15×15 棋盘与弹窗状态，配合响应式 CSS 实现全部 3 主页面 + 3 业务弹窗。
+
+### 2. `client_unity_xlua/` · Unity 2022 + Tencent/xLua + lua-protobuf 客户端（Lua 热更范本）
+
+- **定位与引擎**：基于 **Unity `2022.3.62f3c1`**（Built-in RP + UGUI，`1280×720` 自适应），聚焦 Windows x64（Editor 直接点 Play 运行，支持 CLI 构建独立 `.exe`），**零第三方商业插件**（不依赖 BestHTTP / DOTween / TMP 超大字库）。
+- **热更新与原生库**：集成腾讯 **[Tencent/xLua](https://github.com/Tencent/xLua)**（采用 **Lua 5.3** 原生 64 位整数，完美承载 `playerId` / `roomId` / `beans` / `serverTime` / `replayId`，规避 LuaJIT 52-bit 精度截断），并将 **[starwing/lua-protobuf](https://github.com/starwing/lua-protobuf)**（`pb.c`）直接编入 `Assets/Plugins/x86_64/xlua.dll`，同时在 `NativeBuild/` 保留 VS2019 + CMake 一键复现构建脚本。
+- **C# 底座与 Lua 业务分层**：
+  - **C# 稳定底座**：.NET 原生 `System.Net.WebSockets.ClientWebSocket` 异步收发 + `ConcurrentQueue` 主线程派发、.NET 原生 `RSA`/`Aes` 加密编解码（`CryptClientCodec`）、`UnityWebRequest`（`HttpManager`）、`LuaManager`、`ResourceLoader`、`FontManager`（动态中文字体）与 `UIReferenceCollector`。
+  - **Lua 业务层**：对标服务端按领域分包为 `Modules/{Clock,Player,Login,Lobby,Chat,Gomoku,Shop,Rank,Replay}/{api,model,ctrl,ui}`，配套 `Constant/`（`EventConst` / `ScreenConst` / `UIOrderConst` / `UIWindowConst` / `ToastKindConst`）消除魔法字符串；Editor 直读 `Assets/LuaScripts/*.lua`，构建时由 `LuaBuildProcessor` 自动同步至 `StreamingAssets/`。
+- **协议、配置与 UI 生成**：`protoc` 导出单个二进制描述符 `game_proto.pb.bytes` 并自动生成 `ProtoDefs.lua`（开启 `enum_as_value` 与 `use_default_values`）；Luban 4.11 `-c lua-lua -d lua` 导出纯 Lua 表零解析开销；Editor 工具 `UIPrefabBuilder.cs` 一键生成 `Boot.unity` 与 10 个 `Resources/*.prefab`（圆角 9-slice 精灵 + 持久化中文字体）。
+
+### 3. `client_unity_hybirdclr/` · Unity 2022 + HybridCLR + protobuf-net 客户端（纯 C# 热更范本）
+
+- **定位与热更架构**：基于 **Unity `2022.3.62f3c1`**（Built-in RP + UGUI，`.NET Standard 2.1`），通过 UPM 集成 **[focus-creative-games/hybridclr](https://github.com/focus-creative-games/hybridclr)**（`v9.2.1`），实现全栈单语言纯 C# 热更新，彻底告别跨语言胶水与 `GenCode` 维护负担。
+- **AOT / HotUpdate 程序集边界**：
+  - **`SimpleRustActor.AOT.asmdef`（最小常驻主包）**：仅保留 `Main` 启动引导、`HotUpdateBootstrap` / `HotUpdateLoader`（支持 AOT 补充元数据加载与 `IHotUpdateAssetProvider` 远端热更扩展点）、`UIReferenceCollector`、`ResourceLoader`、`FontManager` 与 .NET 原生 `CryptClientCodec` / `HttpManager` / `WebSocketManager`。
+  - **`SimpleRustActor.HotUpdate.asmdef`（最大热更层 → `HotUpdate.dll.bytes`）**：承载 `GameApp`、`ModuleRegistry`、`Constant/`、`Core/`（强类型 `BaseUI` / `UIManager` / `EventBus`）、`Net/`、`Proto/Gen/`、`Config/` 与全部 9 大业务模块；**Prefab 仅挂载 AOT 脚本 `UIReferenceCollector`**，热更层纯 C# 驱动，杜绝热更脚本丢失。
+- **协议与配置表**：集成 **`protobuf-net` v3.2.x**（启动期设置 `RuntimeTypeModel.Default.AutoCompile = false` 禁用 IL Emit 以全面兼容 IL2CPP / HybridCLR），由 `protobuf/gen_csharp_protobuf_net.mjs` 自动生成 `[ProtoContract]` 模型与强类型 `ProtoMsgRegistry`；通过 Unity 官方 UPM `com.unity.nuget.newtonsoft-json 3.2.1` 接入 Luban 4.11 `-c cs-newtonsoft-json -d json`（JSON 数据放 `StreamingAssets/Config/Json` 可热更）。
+
+### 4. `client_cocos/` · Cocos Creator 3.8.8 + protobuf.js + Luban 客户端（纯 TS 2D 引擎范本）
+
+- **定位与渲染**：基于 **Cocos Creator `3.8.8`**（2D UI，`1280×720` 设计分辨率自适应），开启 `project.json` `highQuality: true` 与运行期 `view.enableRetina(true)` 高分屏渲染，配套 2× 高清棋盘（`1120×1120`）/ 棋子（`128×128`）与 Mipmap 线性过滤。
+- **全链路 `async / await`（零业务回调）与模块化分层**：全栈 TypeScript `5.7`，将 Cocos 底层资源加载、Luban 初始化、HTTP 寻址与加密 WebSocket 握手全部收口为 `Promise`，业务与 UI 层全面采用线性 `async / await`；1:1 承接 `modules/{clock,player,login,lobby,chat,gomoku,shop,rank,replay}/{api,model,ctrl,ui}` 分层，并建立 10 个 `constant/*.ts` 常量文件彻底消灭硬编码。
+- **Protobuf 方案**：npm 引入 **[protobufjs/protobuf.js](https://github.com/protobufjs/protobuf.js)**（`7.x`）+ **`long`**（`5.x` 保障 `int64` 精度），由 `tools/patch_proto_esm.mjs` 自动将 `pbjs`/`pbts` 产物转换为 Cocos 3.8.8 原生纯 TS ESM 模块（`game_proto.ts` + `game_proto_raw.ts` + `game_proto_types.d.ts`），彻底规避 `.js` 被误判为 CJS 的兼容坑。
+- **纯 TS 零依赖加密与 Luban 配置**：`CryptClientCodec.ts` 不依赖任何 Node/第三方密码学库，基于标准 ES2020 `BigInt`（Miller-Rabin + CRT 解密）与 FIPS-197 AES-128-ECB/PKCS7 + `varint32` 实现，并通过 `tools/verify_all.mjs` 与 `client_vue` 的 `node-forge` 做双向逐字节交叉校验；Luban 4.11 `-c typescript-json -d json` 输出至 `assets/resources/config/*.json`，启动期经 `resources.loadDir` 异步加载。
+- **零自定义脚本 Prefab 规范**：提供离线确定性脚本 `tools/gen_ui_assets.mjs` 一键生成图元、`Boot.scene` 与 10 个 `assets/resources/prefabs/*.prefab`；**全部 10 个 Prefab 严格不挂载任何自定义业务脚本**，运行期由 `BaseUI` 按 `UINodePathConst` 语义路径绑定，彻底杜绝 Missing Script。
+
 ---
 
 ## 集群运行实景（单节点 ~9–10 MB 内存）
