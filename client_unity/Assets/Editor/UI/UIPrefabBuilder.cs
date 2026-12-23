@@ -17,6 +17,17 @@ namespace SimpleRustActor.Editor
     {
         private const string ResourcesDir = "Assets/Resources";
         private const string ScenesDir = "Assets/Scenes";
+        private const string DefaultFontAssetPath = "Assets/Resources/Fonts/DefaultChineseFont.ttf";
+        private const string RoundedRectSpritePath = "Assets/Resources/UI/RoundedRect12.png";
+        private const string RoundedPillSpritePath = "Assets/Resources/UI/RoundedPill.png";
+        private static readonly string[] PreferredOsFontNames =
+        {
+            "Microsoft YaHei",
+            "Microsoft YaHei UI",
+            "SimHei",
+            "PingFang SC",
+            "Arial"
+        };
 
         private static readonly Color ColBgDeep = Hex("#0F172A");
         private static readonly Color ColTopBar = new Color(0.059f, 0.090f, 0.165f, 0.95f);
@@ -37,14 +48,88 @@ namespace SimpleRustActor.Editor
         private static readonly Color ColTextDark = Hex("#0F172A");
 
         private static Font _font;
+        private static Sprite _roundedRectSprite;
+        private static Sprite _roundedPillSprite;
 
         private static Font UiFont
         {
             get
             {
-                if (_font == null) _font = FontManager.DefaultFont;
+                if (_font == null) _font = LoadOrConfigureUiFontAsset();
                 return _font;
             }
+        }
+
+        private static Sprite RoundedRectSprite
+        {
+            get
+            {
+                if (_roundedRectSprite == null)
+                {
+                    _roundedRectSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedRectSpritePath);
+                }
+                return _roundedRectSprite;
+            }
+        }
+
+        private static Sprite RoundedPillSprite
+        {
+            get
+            {
+                if (_roundedPillSprite == null)
+                {
+                    _roundedPillSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedPillSpritePath);
+                }
+                return _roundedPillSprite;
+            }
+        }
+
+        /// <summary>加载可序列化至 Prefab 的持久化中文字体资产（基于 OS 动态字体回退，保证 Editor/Prefab 预览与运行时一致）</summary>
+        private static Font LoadOrConfigureUiFontAsset()
+        {
+            var importer = AssetImporter.GetAtPath(DefaultFontAssetPath) as TrueTypeFontImporter;
+            if (importer != null)
+            {
+                bool dirty = false;
+                if (importer.fontTextureCase != FontTextureCase.Dynamic)
+                {
+                    importer.fontTextureCase = FontTextureCase.Dynamic;
+                    dirty = true;
+                }
+                if (importer.includeFontData)
+                {
+                    importer.includeFontData = false;
+                    dirty = true;
+                }
+                if (!FontNamesEqual(importer.fontNames, PreferredOsFontNames))
+                {
+                    importer.fontNames = PreferredOsFontNames;
+                    dirty = true;
+                }
+                if (dirty)
+                {
+                    importer.SaveAndReimport();
+                }
+            }
+
+            Font assetFont = AssetDatabase.LoadAssetAtPath<Font>(DefaultFontAssetPath);
+            if (assetFont != null)
+            {
+                return assetFont;
+            }
+
+            Debug.LogWarning($"[UIPrefabBuilder] 未找到持久化字体资产 {DefaultFontAssetPath}，回退使用 Unity 内置 LegacyRuntime.ttf");
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private static bool FontNamesEqual(string[] actual, string[] expected)
+        {
+            if (actual == null || expected == null || actual.Length != expected.Length) return false;
+            for (int i = 0; i < actual.Length; i++)
+            {
+                if (actual[i] != expected[i]) return false;
+            }
+            return true;
         }
 
         [MenuItem("Tools/SimpleRustActor/Rebuild Boot Scene & All UI Prefabs")]
@@ -52,6 +137,9 @@ namespace SimpleRustActor.Editor
         {
             EnsureDir(ResourcesDir);
             EnsureDir(ScenesDir);
+            _font = null;
+            _roundedRectSprite = null;
+            _roundedPillSprite = null;
 
             BuildLoginUI();
             BuildLobbyUI();
@@ -111,37 +199,48 @@ namespace SimpleRustActor.Editor
             GameObject root = CreateWindowRoot("LoginUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBgDeep);
 
-            RectTransform card = CreatePanel(cover, "Card", ColCard, new Vector2(460, 468));
+            RectTransform card = CreatePanel(cover, "Card", ColCard, new Vector2(460, 444));
             AddOutline(card.gameObject, new Color(0.96f, 0.62f, 0.04f, 0.35f), 1.5f);
             var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(34, 34, 28, 28);
-            vlg.spacing = 12;
+            vlg.padding = new RectOffset(36, 36, 32, 32);
+            vlg.spacing = 10;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            RectTransform badge = CreatePanel(card, "Badge", ColGoldSoft, new Vector2(0, 28));
-            AddLayoutElement(badge.gameObject, 28);
-            CreateText(badge, "BadgeText", "SimpleRustActor · Tokio Actor 集群 + Unity xLua", 13, ColGoldLight, TextAnchor.MiddleCenter, true);
+            RectTransform badgeRow = CreateRect(card, "BadgeRow", new Vector2(0, 28));
+            AddLayoutElement(badgeRow.gameObject, 28);
+            var badgeHlg = badgeRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            badgeHlg.childAlignment = TextAnchor.MiddleLeft;
+            badgeHlg.childControlWidth = true;
+            badgeHlg.childControlHeight = true;
+            badgeHlg.childForceExpandWidth = false;
+            badgeHlg.childForceExpandHeight = false;
+            RectTransform badge = CreatePill(badgeRow, "Badge", "BadgeText", "SimpleRustActor · Tokio Actor 集群 + Unity xLua", ColGoldSoft, ColGoldLight, 316, 28, out Text badgeText);
+            badgeText.fontStyle = FontStyle.Bold;
+            AddLayoutElement(badge.gameObject, 28, 316, 28, 316);
 
             Text title = CreateText(card, "TitleText", "清风棋亭 · 经典五子棋", 28, ColTextPrimary, TextAnchor.MiddleLeft, true);
-            AddLayoutElement(title.gameObject, 38);
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddLayoutElement(title.gameObject, 40);
 
             Text sub = CreateText(card, "SubTitleText", "RSA/AES 加密长连接 · 15×15 无禁手 · 跨服无感重连", 13, ColTextMuted, TextAnchor.MiddleLeft, false);
+            sub.horizontalOverflow = HorizontalWrapMode.Overflow;
             AddLayoutElement(sub.gameObject, 22);
 
-            Text accLbl = CreateText(card, "AccountLabel", "棋手账号名（调试登录）", 13, ColTextSecondary, TextAnchor.MiddleLeft, false);
-            AddLayoutElement(accLbl.gameObject, 20);
-            InputField accInput = CreateInputField(card, "AccountInput", "输入任意账号名即可建档", 42);
+            var topGap = CreateRect(card, "TopGap", Vector2.zero);
+            AddLayoutElement(topGap.gameObject, 4);
+
+            RectTransform accGroup = CreateFieldGroup(card, "AccountField", "AccountLabel", "棋手账号名（调试登录）", out _);
+            InputField accInput = CreateInputField(accGroup, "AccountInput", "输入任意账号名即可建档", 42);
             accInput.characterLimit = 32;
 
-            Text portalLbl = CreateText(card, "PortalLabel", "Portal 地址（默认 http://127.0.0.1:20000）", 13, ColTextSecondary, TextAnchor.MiddleLeft, false);
-            AddLayoutElement(portalLbl.gameObject, 20);
-            InputField portalInput = CreateInputField(card, "PortalInput", "例如 http://127.0.0.1:20000", 42);
+            RectTransform portalGroup = CreateFieldGroup(card, "PortalField", "PortalLabel", "Portal 地址（默认 http://127.0.0.1:20000）", out _);
+            InputField portalInput = CreateInputField(portalGroup, "PortalInput", "例如 http://127.0.0.1:20000", 42);
 
             var spacer = CreateRect(card, "Spacer", Vector2.zero);
-            AddLayoutElement(spacer.gameObject, 8);
+            AddLayoutElement(spacer.gameObject, 6);
 
             Button loginBtn = CreateButton(card, "LoginBtn", "进入 1服 棋亭", ColGold, ColTextDark, 48, 16, true, out Text loginBtnText);
             AddLayoutElement(loginBtn.gameObject, 48);
@@ -155,6 +254,23 @@ namespace SimpleRustActor.Editor
             SavePrefab(root, "LoginUI");
         }
 
+        private static RectTransform CreateFieldGroup(Transform parent, string groupName, string labelName, string labelContent, out Text labelText)
+        {
+            RectTransform group = CreateRect(parent, groupName, new Vector2(0, 68));
+            AddLayoutElement(group.gameObject, 68);
+            var gVlg = group.gameObject.AddComponent<VerticalLayoutGroup>();
+            gVlg.spacing = 6;
+            gVlg.childControlWidth = true;
+            gVlg.childControlHeight = true;
+            gVlg.childForceExpandWidth = true;
+            gVlg.childForceExpandHeight = false;
+
+            labelText = CreateText(group, labelName, labelContent, 13, ColTextSecondary, TextAnchor.MiddleLeft, false);
+            labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddLayoutElement(labelText.gameObject, 20);
+            return group;
+        }
+
         // ==================== 2. LobbyUI ====================
 
         private static void BuildLobbyUI()
@@ -165,7 +281,7 @@ namespace SimpleRustActor.Editor
             CreateTopBar(cover, out RectTransform left, out RectTransform right);
             Text logo = CreateText(left, "LogoText", "清风棋亭", 22, ColGold, TextAnchor.MiddleLeft, true);
             logo.horizontalOverflow = HorizontalWrapMode.Overflow;
-            AddLayoutElement(logo.gameObject, 36, 98, 36, 98);
+            AddLayoutElement(logo.gameObject, 36, 104, 36, 104);
 
             RectTransform sectorPill = CreatePill(left, "SectorPill", "SectorText", "1服", ColChip, ColTextSecondary, 56, 30, out Text sectorText);
             AddLayoutElement(sectorPill.gameObject, 30, 56, 30, 56);
@@ -371,6 +487,7 @@ namespace SimpleRustActor.Editor
             chatItem.gameObject.SetActive(false);
 
             Text emptyChat = CreateText(chatPanel, "EmptyText", "暂无房间聊天消息", 14, ColTextMuted, TextAnchor.MiddleCenter, false);
+            emptyChat.raycastTarget = false;
             StretchFull(emptyChat.rectTransform, 0);
 
             RectTransform inputRow = CreateRect(chatPanel, "InputRow", Vector2.zero);
@@ -672,6 +789,7 @@ namespace SimpleRustActor.Editor
             rowTpl.gameObject.SetActive(false);
 
             Text emptyTxt = CreateText(dlg, "EmptyText", "暂无榜单数据", 15, ColTextMuted, TextAnchor.MiddleCenter, false);
+            emptyTxt.raycastTarget = false;
             emptyTxt.rectTransform.anchorMin = new Vector2(0, 0);
             emptyTxt.rectTransform.anchorMax = new Vector2(1, 1);
             emptyTxt.rectTransform.offsetMin = new Vector2(24, 20);
@@ -738,6 +856,7 @@ namespace SimpleRustActor.Editor
             itemTpl.gameObject.SetActive(false);
 
             Text listEmpty = CreateText(leftPane, "EmptyText", "近 72 逻辑小时暂无终局棋谱", 14, ColTextMuted, TextAnchor.MiddleCenter, false);
+            listEmpty.raycastTarget = false;
             StretchFull(listEmpty.rectTransform, 12);
 
             RectTransform rightPane = CreatePanel(body, "RightPane", ColInputBg, Vector2.zero);
@@ -747,6 +866,7 @@ namespace SimpleRustActor.Editor
             rightPane.offsetMax = Vector2.zero;
 
             Text placeholder = CreateText(rightPane, "PlaceholderText", "点击左侧棋谱即可开始复盘", 16, ColTextMuted, TextAnchor.MiddleCenter, false);
+            placeholder.raycastTarget = false;
             StretchFull(placeholder.rectTransform, 0);
 
             RectTransform viewerRoot = CreateRect(rightPane, "ViewerRoot", Vector2.zero);
@@ -833,7 +953,7 @@ namespace SimpleRustActor.Editor
             Image cardImg = card.GetComponent<Image>();
             cardImg.raycastTarget = false;
 
-            RectTransform accent = CreatePanel(card, "Accent", ColGold, new Vector2(6, 46));
+            RectTransform accent = CreatePanel(card, "Accent", ColGold, new Vector2(6, 46), false);
             accent.anchorMin = new Vector2(0, 0);
             accent.anchorMax = new Vector2(0, 1);
             accent.pivot = new Vector2(0, 0.5f);
@@ -904,7 +1024,7 @@ namespace SimpleRustActor.Editor
         private static RectTransform CreateTopBar(RectTransform cover, out RectTransform left, out RectTransform right)
         {
             // 1. 顶部栏自身使用整行弹性水平布局，彻底避免左右区在任意宽高比下重叠
-            RectTransform bar = CreatePanel(cover, "TopBar", ColTopBar, Vector2.zero);
+            RectTransform bar = CreatePanel(cover, "TopBar", ColTopBar, Vector2.zero, false);
             bar.anchorMin = new Vector2(0, 1);
             bar.anchorMax = new Vector2(1, 1);
             bar.pivot = new Vector2(0.5f, 1);
@@ -951,7 +1071,7 @@ namespace SimpleRustActor.Editor
 
         private static RectTransform CreateModalHeader(RectTransform dlg, string title, out Text titleTxt, out Button closeBtn)
         {
-            RectTransform header = CreatePanel(dlg, "Header", ColTopBar, Vector2.zero);
+            RectTransform header = CreatePanel(dlg, "Header", ColTopBar, Vector2.zero, false);
             header.anchorMin = new Vector2(0, 1);
             header.anchorMax = new Vector2(1, 1);
             header.pivot = new Vector2(0.5f, 1);
@@ -1044,6 +1164,7 @@ namespace SimpleRustActor.Editor
             var dotGo = new GameObject("StoneDot", typeof(RectTransform), typeof(Image));
             dotGo.transform.SetParent(card, false);
             dotGo.GetComponent<RectTransform>().sizeDelta = new Vector2(26, 26);
+            ApplyRounded(dotGo.GetComponent<Image>(), true);
             AddLayoutElement(dotGo, 26, 26, 26, 26);
 
             RectTransform info = CreateRect(card, "Info", new Vector2(190, 44));
@@ -1119,8 +1240,9 @@ namespace SimpleRustActor.Editor
 
         private static RectTransform CreatePill(Transform parent, string name, string textName, string text, Color bg, Color fg, float w, float h, out Text labelText)
         {
-            RectTransform pill = CreatePanel(parent, name, bg, new Vector2(w, h));
-            labelText = CreateText(pill, textName, text, 13, fg, TextAnchor.MiddleCenter, false, 10);
+            RectTransform pill = CreatePanel(parent, name, bg, new Vector2(w, h), false);
+            ApplyRounded(pill.GetComponent<Image>(), true);
+            labelText = CreateText(pill, textName, text, 13, fg, TextAnchor.MiddleCenter, false, 12);
             labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
             return pill;
         }
@@ -1135,12 +1257,15 @@ namespace SimpleRustActor.Editor
 
             var bg = go.GetComponent<Image>();
             bg.color = ColInputBg;
-            AddOutline(go, new Color(1, 1, 1, 0.16f), 1f);
+            ApplyRounded(bg, false);
+            AddOutline(go, new Color(1, 1, 1, 0.14f), 1f);
 
-            Text ph = CreateText(rt, "Placeholder", placeholder, 14, ColTextMuted, TextAnchor.MiddleLeft, false, 12);
+            Text ph = CreateText(rt, "Placeholder", placeholder, 14, ColTextMuted, TextAnchor.MiddleLeft, false, 14);
             ph.fontStyle = FontStyle.Normal;
-            Text txt = CreateText(rt, "Text", "", 15, ColTextPrimary, TextAnchor.MiddleLeft, false, 12);
+            ph.verticalOverflow = VerticalWrapMode.Truncate;
+            Text txt = CreateText(rt, "Text", "", 14, ColTextPrimary, TextAnchor.MiddleLeft, false, 14);
             txt.supportRichText = false;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
 
             var input = go.GetComponent<InputField>();
             input.textComponent = txt;
@@ -1159,6 +1284,7 @@ namespace SimpleRustActor.Editor
 
             var img = go.GetComponent<Image>();
             img.color = bg;
+            ApplyRounded(img, false);
 
             var btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
@@ -1196,14 +1322,27 @@ namespace SimpleRustActor.Editor
             return txt;
         }
 
-        private static RectTransform CreatePanel(Transform parent, string name, Color color, Vector2 size)
+        private static RectTransform CreatePanel(Transform parent, string name, Color color, Vector2 size, bool rounded = true)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
             rt.sizeDelta = size;
-            go.GetComponent<Image>().color = color;
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            if (rounded) ApplyRounded(img, false);
             return rt;
+        }
+
+        private static void ApplyRounded(Image img, bool pill)
+        {
+            if (img == null) return;
+            Sprite sprite = pill ? RoundedPillSprite : RoundedRectSprite;
+            if (sprite != null)
+            {
+                img.sprite = sprite;
+                img.type = Image.Type.Sliced;
+            }
         }
 
         private static RectTransform CreateRect(Transform parent, string name, Vector2 size)
@@ -1217,7 +1356,7 @@ namespace SimpleRustActor.Editor
 
         private static void AddFullBg(RectTransform parent, Color color)
         {
-            RectTransform bg = CreatePanel(parent, "Bg", color, Vector2.zero);
+            RectTransform bg = CreatePanel(parent, "Bg", color, Vector2.zero, false);
             StretchFull(bg, 0);
         }
 

@@ -8,12 +8,17 @@ namespace SimpleRustActor
      */
     public static class FontManager
     {
+        private const string DefaultFontResourcePath = "Fonts/DefaultChineseFont";
         private static Font _defaultFont;
 
         public static Font DefaultFont
         {
             get
             {
+                if (_defaultFont == null)
+                {
+                    _defaultFont = Resources.Load<Font>(DefaultFontResourcePath);
+                }
                 if (_defaultFont == null)
                 {
                     _defaultFont = CreateDynamicChineseFont(18);
