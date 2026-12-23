@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useGameStore } from '../stores/gameStore'
+import { globalConfig } from '../config/configTables'
 
 const store = useGameStore()
 const cursor = ref(0)
 const playing = ref(false)
 let timer: number | null = null
 
-const boardSize = computed(() => store.currentReplaySummary?.boardSize || 15)
+const boardSize = computed(() => store.currentReplaySummary?.boardSize || globalConfig.boardSize)
 const gridCoords = computed(() => Array.from({ length: boardSize.value }, (_, i) => i))
 
 const replayBoard = computed(() => {
@@ -92,7 +93,7 @@ onUnmounted(stopPlay)
   <div class="modal-backdrop" @click.self="store.activeModal = 'none'">
     <div class="modal-box xwide">
       <div class="modal-header">
-        <h3>72 逻辑小时五子棋棋谱回放</h3>
+        <h3>{{ globalConfig.replayRetentionHours }} 逻辑小时五子棋棋谱回放</h3>
         <button class="btn-ghost" @click="store.activeModal = 'none'">关闭</button>
       </div>
 
@@ -112,7 +113,7 @@ onUnmounted(stopPlay)
               {{ g.moveCount }} 手 · 终局 {{ formatTs(g.endedAt) }}
             </div>
           </div>
-          <div v-if="store.replayList.length === 0" class="chat-empty">近 72 逻辑小时暂无终局棋谱</div>
+          <div v-if="store.replayList.length === 0" class="chat-empty">近 {{ globalConfig.replayRetentionHours }} 逻辑小时暂无终局棋谱</div>
         </div>
 
         <div class="replay-viewer">

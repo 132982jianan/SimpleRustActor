@@ -1,4 +1,5 @@
 import { proto } from '../proto/game_proto'
+import { globalConfig } from '../config/configTables'
 
 const E = proto.ErrorCode
 
@@ -23,7 +24,7 @@ const TEXT_MAP: Record<number, string> = {
   [E.GomokuDrawAlreadyPending]: '已有待处理的求和请求',
   [E.GomokuDrawNoPending]: '当前没有待回应的求和请求',
   [E.ChatEmptyContent]: '聊天内容不能为空',
-  [E.ChatTooLong]: '聊天内容超过 200 字上限',
+  [E.ChatTooLong]: `聊天内容超过 ${globalConfig.chatMaxContentLen} 字上限`,
   [E.ChatNotInRoom]: '未在房间内无法发言',
   [E.ShopDailyLimit]: '今日限购次数已用完',
   [E.ShopOfferChanged]: '商品或日期已刷新，请确认后重试',

@@ -4,6 +4,7 @@ import { proto } from '../proto/game_proto'
 import { GameSocket } from '../net/gameSocket'
 import { fetchGameWsUrl } from '../net/portalApi'
 import { errorText } from '../net/errorText'
+import { getRankConfig, getShopConfig, globalConfig } from '../config/configTables'
 
 export type ScreenMode = 'login' | 'lobby' | 'room'
 
@@ -99,13 +100,13 @@ function parseBrief(b?: proto.IPlayerBrief | null): PlayerBriefView {
   return {
     playerId: toNum(b?.playerId),
     nickname: b?.nickname || '棋手',
-    score: b?.score ?? 1000,
+    score: b?.score ?? globalConfig.initScore,
     beans: toNum(b?.beans),
     online: b?.online ?? true,
     wins: b?.gomokuStats?.wins ?? 0,
     losses: b?.gomokuStats?.losses ?? 0,
     draws: b?.gomokuStats?.draws ?? 0,
-    sectorId: b?.sectorId ?? 1,
+    sectorId: b?.sectorId ?? globalConfig.defaultSectorId,
   }
 }
 
@@ -129,8 +130,8 @@ export const useGameStore = defineStore('game', () => {
 
   // 五子棋房间状态
   const roomId = ref(0)
-  const boardSize = ref(15)
-  const board = ref<number[]>(Array(225).fill(0))
+  const boardSize = ref(globalConfig.boardSize)
+  const board = ref<number[]>(Array(globalConfig.boardSize * globalConfig.boardSize).fill(0))
   const seats = ref<RoomSeatView[]>([])
   const currentTurn = ref<number>(proto.GomokuPieceColor.GomokuPieceBlack)
   const lastMove = ref<{ step: number; x: number; y: number; color: number } | null>(null)
@@ -198,15 +199,20 @@ export const useGameStore = defineStore('game', () => {
   function applyShelf(shelf?: proto.IShopShelf | null) {
     if (!shelf) return
     shopDay.value = shelf.day || ''
-    shopItems.value = (shelf.items || []).map((i) => ({
-      shopId: i.shopId ?? 0,
-      name: i.name || '',
-      priceFen: i.priceFen ?? 0,
-      beans: toNum(i.beans),
-      dailyLimit: i.dailyLimit ?? 1,
-      purchased: i.purchased ?? 0,
-      iconKey: i.iconKey || 'bowl',
-    }))
+    shopItems.value = (shelf.items || [])
+      .map((i) => {
+        const cfg = getShopConfig(i.shopId ?? 0)
+        return {
+          shopId: i.shopId ?? 0,
+          name: i.name || cfg?.name || '',
+          priceFen: i.priceFen ?? cfg?.priceFen ?? 0,
+          beans: toNum(i.beans ?? cfg?.beans),
+          dailyLimit: i.dailyLimit ?? cfg?.dailyLimit ?? 1,
+          purchased: i.purchased ?? 0,
+          iconKey: i.iconKey || cfg?.iconKey || 'bowl',
+        }
+      })
+      .sort((a, b) => (getShopConfig(a.shopId)?.sortOrder ?? 0) - (getShopConfig(b.shopId)?.sortOrder ?? 0))
   }
 
   socket.onClose((reason) => {
@@ -247,7 +253,7 @@ export const useGameStore = defineStore('game', () => {
       }
       case M.MsgSectorListResp: {
         const resp = proto.SectorListResp.decode(body)
-        const sectorId = resp.sectors?.[0]?.sectorId ?? 1
+        const sectorId = resp.sectors?.[0]?.sectorId ?? globalConfig.defaultSectorId
         const req = proto.PlayerLoginReq.encode(proto.PlayerLoginReq.create({ sectorId })).finish()
         socket.send(M.MsgPlayerLoginReq, req)
         break
@@ -371,11 +377,11 @@ export const useGameStore = defineStore('game', () => {
         const snap = proto.GomokuRoomSnapshotPush.decode(body)
         roomId.value = toNum(snap.roomId)
         board.value = Array.from(snap.board || [])
-        boardSize.value = Math.round(Math.sqrt(board.value.length)) || 15
+        boardSize.value = Math.round(Math.sqrt(board.value.length)) || globalConfig.boardSize
         seats.value = (snap.players || []).map((p) => ({
           playerId: toNum(p.brief?.playerId),
           nickname: p.brief?.nickname || '棋手',
-          score: p.brief?.score ?? 1000,
+          score: p.brief?.score ?? globalConfig.initScore,
           beans: toNum(p.brief?.beans),
           color: p.color ?? 0,
           online: p.online ?? true,
@@ -494,7 +500,7 @@ export const useGameStore = defineStore('game', () => {
             beansDelta: toNum(d.beansDelta),
             newBeans: toNum(d.newBeans),
             scoreDelta: d.scoreDelta ?? 0,
-            newScore: d.newScore ?? 1000,
+            newScore: d.newScore ?? globalConfig.initScore,
           })),
         }
         break
@@ -507,8 +513,9 @@ export const useGameStore = defineStore('game', () => {
       case M.MsgChatMessagePush: {
         const push = proto.ChatMessagePush.decode(body)
         if (push.message) {
+          const keepCount = Math.max(1, globalConfig.chatHistoryLimit) - 1
           roomChats.value = [
-            ...roomChats.value.slice(-49),
+            ...roomChats.value.slice(-keepCount),
             {
               msgUid: toNum(push.message.msgUid),
               senderId: toNum(push.message.senderId),
@@ -538,7 +545,7 @@ export const useGameStore = defineStore('game', () => {
           winner: g.winner ?? 0,
           reason: g.reason ?? 0,
           moveCount: g.moveCount ?? 0,
-          boardSize: g.boardSize ?? 15,
+          boardSize: g.boardSize ?? globalConfig.boardSize,
         }))
         break
       }
@@ -659,7 +666,8 @@ export const useGameStore = defineStore('game', () => {
   function openRank(type: number = proto.RankType.RankScore) {
     activeModal.value = 'rank'
     rankType.value = type
-    const body = proto.RankListReq.encode(proto.RankListReq.create({ topN: 50, rankType: type })).finish()
+    const topN = getRankConfig(type)?.defaultLimit ?? 50
+    const body = proto.RankListReq.encode(proto.RankListReq.create({ topN, rankType: type })).finish()
     socket.send(M.MsgRankListReq, body)
   }
 

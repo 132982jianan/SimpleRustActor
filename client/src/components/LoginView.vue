@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useGameStore } from '../stores/gameStore'
+import { globalConfig } from '../config/configTables'
 
 const store = useGameStore()
+const sectorName = globalConfig.defaultSectorName
+const boardLabel = `${globalConfig.boardSize}×${globalConfig.boardSize}`
 const name = ref('棋客_' + Math.floor(1000 + Math.random() * 9000))
 const portal = ref('')
 
@@ -16,7 +19,7 @@ function onSubmit() {
     <div class="login-card">
       <div class="brand-badge">SimpleRustActor · Tokio Actor 集群</div>
       <h1 class="brand-title">清风棋亭 · 经典五子棋</h1>
-      <p class="brand-sub">RSA/AES 加密长连接 · 15×15 无禁手 · 跨服无感重连</p>
+      <p class="brand-sub">RSA/AES 加密长连接 · {{ boardLabel }} 无禁手 · 跨服无感重连</p>
 
       <form class="login-form" @submit.prevent="onSubmit">
         <label class="field">
@@ -28,7 +31,7 @@ function onSubmit() {
           <input v-model="portal" type="text" placeholder="例如 http://127.0.0.1:20000" />
         </label>
         <button class="btn-primary btn-lg" type="submit" :disabled="store.loading">
-          {{ store.loading ? '正在握手并进入 1 服...' : '进入 1 服棋亭' }}
+          {{ store.loading ? `正在握手并进入 ${sectorName}...` : `进入 ${sectorName} 棋亭` }}
         </button>
       </form>
     </div>

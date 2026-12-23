@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { useGameStore } from '../stores/gameStore'
+import { getFreeShopBeans, globalConfig } from '../config/configTables'
+
 const store = useGameStore()
+const freeShopBeans = getFreeShopBeans()
+const winDeltaText = globalConfig.scoreWinDelta >= 0 ? `+${globalConfig.scoreWinDelta}` : `${globalConfig.scoreWinDelta}`
+const loseDeltaText = globalConfig.scoreLoseDelta >= 0 ? `+${globalConfig.scoreLoseDelta}` : `${globalConfig.scoreLoseDelta}`
 </script>
 
 <template>
@@ -8,7 +13,7 @@ const store = useGameStore()
     <header class="topbar">
       <div class="topbar-left">
         <span class="logo">清风棋亭</span>
-        <span class="sector-pill">1服</span>
+        <span class="sector-pill">{{ globalConfig.defaultSectorName }}</span>
         <span class="clock-pill">逻辑时钟 {{ store.logicalTimeText }}</span>
       </div>
       <div class="topbar-right" v-if="store.player">
@@ -37,12 +42,12 @@ const store = useGameStore()
         <div class="hero-ornament">五子连珠</div>
         <h2>经典五子棋 · 双人快速匹配</h2>
         <p class="hero-desc">
-          15×15 标准棋盘 · 随机黑白 · 黑棋先手无禁手 · 入场 50 豆 · 胜 +10 / 负 -10 积分 · 72 小时棋谱回放
+          {{ globalConfig.boardSize }}×{{ globalConfig.boardSize }} 标准棋盘 · 随机黑白 · 黑棋先手无禁手 · 入场 {{ globalConfig.matchEntryFee }} 豆 · 胜 {{ winDeltaText }} / 负 {{ loseDeltaText }} 积分 · {{ globalConfig.replayRetentionHours }} 小时棋谱回放
         </p>
 
         <div class="match-actions">
           <button v-if="!store.matching" class="btn-primary btn-lg" @click="store.startMatch()">
-            开始快速匹配（入场 50 豆）
+            开始快速匹配（入场 {{ globalConfig.matchEntryFee }} 豆）
           </button>
           <div v-else class="matching-box">
             <span class="spinner"></span>
@@ -56,7 +61,7 @@ const store = useGameStore()
         <button class="feature-card" @click="store.openShop()">
           <div class="feature-icon">🎁</div>
           <div class="feature-title">棋亭商城</div>
-          <div class="feature-sub">每日免费领 200 豆 · 模拟购豆</div>
+          <div class="feature-sub">每日免费领 {{ freeShopBeans }} 豆 · 模拟购豆</div>
         </button>
         <button class="feature-card" @click="store.openRank(1)">
           <div class="feature-icon">🏆</div>
@@ -65,8 +70,8 @@ const store = useGameStore()
         </button>
         <button class="feature-card" @click="store.openReplayList()">
           <div class="feature-icon">📜</div>
-          <div class="feature-title">72 小时棋谱回放</div>
-          <div class="feature-sub">复盘近 72 逻辑小时终局对弈</div>
+          <div class="feature-title">{{ globalConfig.replayRetentionHours }} 小时棋谱回放</div>
+          <div class="feature-sub">复盘近 {{ globalConfig.replayRetentionHours }} 逻辑小时终局对弈</div>
         </button>
       </section>
     </main>

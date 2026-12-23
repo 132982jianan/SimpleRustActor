@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useGameStore } from '../stores/gameStore'
+import { globalConfig } from '../config/configTables'
 
 const store = useGameStore()
 const chatInput = ref('')
@@ -44,7 +45,7 @@ function reasonText(reason: number): string {
     case 3:
       return '双方协议和棋'
     case 4:
-      return '棋盘 225 格满子判和'
+      return `棋盘 ${store.boardSize * store.boardSize} 格满子判和`
     default:
       return '对局结束'
   }
@@ -165,7 +166,7 @@ watch(
       </div>
 
       <aside class="chat-panel">
-        <div class="chat-header">房间聊天（近 50 条）</div>
+        <div class="chat-header">房间聊天（近 {{ globalConfig.chatHistoryLimit }} 条）</div>
         <div class="chat-messages" ref="chatBoxRef">
           <div v-for="m in store.roomChats" :key="m.msgUid" class="chat-line">
             <span class="chat-sender">{{ m.senderName }}:</span>
@@ -174,7 +175,7 @@ watch(
           <div v-if="store.roomChats.length === 0" class="chat-empty">暂无房间聊天消息</div>
         </div>
         <form class="chat-form" @submit.prevent="submitChat">
-          <input v-model="chatInput" type="text" maxlength="200" placeholder="与对手聊两句..." />
+          <input v-model="chatInput" type="text" :maxlength="globalConfig.chatMaxContentLen" placeholder="与对手聊两句..." />
           <button class="btn-primary" type="submit">发送</button>
         </form>
       </aside>

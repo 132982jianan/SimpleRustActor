@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useGameStore } from '../stores/gameStore'
+import { getRankConfig, getRankConfigList } from '../config/configTables'
+
 const store = useGameStore()
+const rankConfigs = getRankConfigList()
+const activeRankConfig = computed(() => getRankConfig(store.rankType))
 </script>
 
 <template>
@@ -10,18 +15,13 @@ const store = useGameStore()
         <h3>全服排行榜</h3>
         <div class="tab-bar">
           <button
+            v-for="rc in rankConfigs"
+            :key="rc.rankId"
             class="btn-ghost"
-            :class="{ 'btn-primary': store.rankType === 1 }"
-            @click="store.openRank(1)"
+            :class="{ 'btn-primary': store.rankType === rc.rankId }"
+            @click="store.openRank(rc.rankId)"
           >
-            竞技积分榜
-          </button>
-          <button
-            class="btn-ghost"
-            :class="{ 'btn-primary': store.rankType === 2 }"
-            @click="store.openRank(2)"
-          >
-            欢乐豆榜
+            {{ rc.name }}
           </button>
         </div>
         <button class="btn-ghost" @click="store.activeModal = 'none'">关闭</button>
@@ -30,6 +30,7 @@ const store = useGameStore()
       <div class="rank-self">
         我的排名：<strong>{{ store.myRank > 0 ? '第 ' + store.myRank + ' 名' : '暂未上榜' }}</strong>
         · 当前数值：<strong>{{ store.myRankScore }}</strong>
+        <span v-if="activeRankConfig?.desc"> · {{ activeRankConfig.desc }}</span>
       </div>
 
       <table class="data-table">
