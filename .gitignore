@@ -49,7 +49,7 @@ client_unity_xlua/Assets/StreamingAssets/LuaScripts/
 client_unity_xlua/Assets/StreamingAssets/LuaScripts.meta
 client_unity_xlua/ProjectSettings/PackageManagerSettings.asset
 
-# Cocos Creator 3.8.8 工程生成与缓存产物（保留 assets/、settings/、tools/ 与 package.json）
+# Cocos Creator 3.8.8 工程生成与缓存产物（保留 assets/、核心 settings/{project,engine}.json、tools/ 与 package.json）
 client_cocos/library/
 client_cocos/temp/
 client_cocos/local/
@@ -58,6 +58,12 @@ client_cocos/profiles/
 client_cocos/node_modules/
 client_cocos/.creator/
 client_cocos/package-lock.json
+client_cocos/settings/v2/packages/builder.json
+client_cocos/settings/v2/packages/cocos-service.json
+client_cocos/settings/v2/packages/device.json
+client_cocos/settings/v2/packages/information.json
+client_cocos/settings/v2/packages/program.json
+client_cocos/settings/v2/packages/scene.json
 
 # Unity HybridCLR 工程生成与缓存产物（保留 Assets/Plugins/ProtobufNet/*.dll 与 Assets/Resources/*.prefab）
 client_unity_hybirdclr/Library/
