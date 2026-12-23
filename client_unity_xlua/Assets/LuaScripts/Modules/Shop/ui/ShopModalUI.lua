@@ -35,21 +35,31 @@ function ShopModalUI:OnInit()
     self:AddEventListener(EventConst.ShopUpdatedEvent, self._OnEventShopUpdated)
 end
 
+--- 界面显示时刷新当日货架商品列表
 function ShopModalUI:OnShow()
+    -- 1. 渲染逻辑日标题与商品卡片网格
     self:_RefreshShelf()
 end
 
 -- ==================== 内部事件与交互回调 ====================
 
+--- 响应关闭按钮或遮罩点击
 function ShopModalUI:_OnCloseClick()
+    -- 1. 关闭棋亭商城弹窗
     UIManager.HideWindow(UIWindowConst.ShopModalUI)
 end
 
+--- 响应商城货架更新事件
 function ShopModalUI:_OnEventShopUpdated()
+    -- 1. 重绘商城逻辑日标题与全部商品卡片
     self:_RefreshShelf()
 end
 
-function ShopModalUI:_OnBuyItemClick(item) ShopCtrl.BuyItem(item) end
+--- 响应指定商品卡片购买/领取按钮点击
+function ShopModalUI:_OnBuyItemClick(item)
+    -- 1. 委托商城控制器发起领取或购买请求
+    ShopCtrl.BuyItem(item)
+end
 
 -- ==================== 内部视图渲染方法 ====================
 

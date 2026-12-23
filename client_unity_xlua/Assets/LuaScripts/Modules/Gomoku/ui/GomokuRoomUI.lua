@@ -99,7 +99,10 @@ end
 
 --- 界面显示时全量渲染房间棋盘与房聊历史
 function GomokuRoomUI:OnShow()
+    -- 1. 刷新房间顶栏、座位与棋盘状态
     self:_RefreshRoom()
+
+    -- 2. 刷新房间聊天历史列表
     self:_RefreshChats()
 end
 
@@ -120,13 +123,41 @@ end
 
 -- ==================== 内部事件与交互回调 ====================
 
-function GomokuRoomUI:_OnEventRoomUpdated() self:_RefreshRoom() end
-function GomokuRoomUI:_OnEventChatUpdated() self:_RefreshChats() end
+--- 响应房间状态变更事件
+function GomokuRoomUI:_OnEventRoomUpdated()
+    -- 1. 重绘房间顶栏、座位与棋盘
+    self:_RefreshRoom()
+end
 
-function GomokuRoomUI:_OnOfferDrawClick() GomokuCtrl.OfferDraw() end
-function GomokuRoomUI:_OnResignClick() GomokuCtrl.Resign() end
-function GomokuRoomUI:_OnReturnLobbyClick() GomokuCtrl.ReturnLobby() end
-function GomokuRoomUI:_OnCellClick(x, y) GomokuCtrl.PlaceStone(x, y) end
+--- 响应房聊消息更新事件
+function GomokuRoomUI:_OnEventChatUpdated()
+    -- 1. 重绘房间聊天列表并滚底
+    self:_RefreshChats()
+end
+
+--- 响应求和按钮点击
+function GomokuRoomUI:_OnOfferDrawClick()
+    -- 1. 委托控制器发起求和请求
+    GomokuCtrl.OfferDraw()
+end
+
+--- 响应认输按钮点击
+function GomokuRoomUI:_OnResignClick()
+    -- 1. 委托控制器发起认输请求
+    GomokuCtrl.Resign()
+end
+
+--- 响应返回大厅按钮点击
+function GomokuRoomUI:_OnReturnLobbyClick()
+    -- 1. 委托控制器清理房间并返回大厅
+    GomokuCtrl.ReturnLobby()
+end
+
+--- 响应棋盘指定坐标格点击
+function GomokuRoomUI:_OnCellClick(x, y)
+    -- 1. 委托控制器校验并上行落子坐标
+    GomokuCtrl.PlaceStone(x, y)
+end
 
 --- 响应发送房聊按钮点击
 function GomokuRoomUI:_OnSendChatClick()

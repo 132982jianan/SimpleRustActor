@@ -2,7 +2,9 @@
 import { useGameStore } from '../stores/gameStore'
 const store = useGameStore()
 
+/** 将商品价格（单位：分）格式化为免费或模拟人民币展示文案 */
 function formatPrice(fen: number): string {
+  // 1. 0 分显示免费，非 0 时换算为保留两位小数的人民币金额并标注模拟
   return fen === 0 ? '免费' : `¥${(fen / 100).toFixed(2)}（模拟）`
 }
 </script>

@@ -81,8 +81,12 @@ function ReplayModalUI:OnInit()
     self:AddEventListener(EventConst.ReplayActionsUpdatedEvent, self._OnEventReplayActionsUpdated)
 end
 
+--- 界面显示时停止自动播放并刷新棋谱列表与复盘棋盘
 function ReplayModalUI:OnShow()
+    -- 1. 停止残留的自动播放状态
     self:_StopPlay()
+
+    -- 2. 刷新左侧历史列表与右侧复盘棋盘
     self:_RefreshList()
     self:_RefreshBoard()
 end
@@ -108,50 +112,81 @@ end
 
 --- 销毁时停止播放定时器并清理基类监听
 function ReplayModalUI:OnDestroy()
+    -- 1. 停止自动播放计时状态
     self:_StopPlay()
+
+    -- 2. 调用基类释放按钮与事件订阅
     BaseUI.OnDestroy(self)
 end
 
 -- ==================== 内部事件与交互回调 ====================
 
+--- 响应关闭按钮或遮罩点击
 function ReplayModalUI:_OnCloseClick()
+    -- 1. 关闭棋谱回放弹窗
     UIManager.HideWindow(UIWindowConst.ReplayModalUI)
 end
 
+--- 响应历史棋谱列表更新事件
 function ReplayModalUI:_OnEventReplayListUpdated()
+    -- 1. 重绘左侧历史终局棋谱列表
     self:_RefreshList()
 end
 
+--- 响应单局回放动作到达事件
 function ReplayModalUI:_OnEventReplayActionsUpdated()
+    -- 1. 停止自动播放并将游标定位至终局最后一手
     self:_StopPlay()
     self._cursor = #(ReplayModel.currentActions or {})
+
+    -- 2. 刷新左侧选中高亮与右侧复盘棋盘
     self:_RefreshList()
     self:_RefreshBoard()
 end
 
-function ReplayModalUI:_OnSelectReplayClick(replayId) ReplayCtrl.LoadReplay(replayId) end
+--- 响应左侧某条历史棋谱项点击
+function ReplayModalUI:_OnSelectReplayClick(replayId)
+    -- 1. 委托控制器按 replayId 拉取对应棋谱动作
+    ReplayCtrl.LoadReplay(replayId)
+end
 
+--- 响应跳至开局起点按钮点击
 function ReplayModalUI:_OnStartStepClick()
+    -- 1. 停止自动播放并将步数游标归零
     self:_StopPlay()
     self._cursor = 0
+
+    -- 2. 刷新复盘棋盘局面
     self:_RefreshBoard()
 end
 
+--- 响应退回一手按钮点击
 function ReplayModalUI:_OnPrevStepClick()
+    -- 1. 停止自动播放并将步数游标递减（下限为 0）
     self:_StopPlay()
     self._cursor = math.max(0, self._cursor - 1)
+
+    -- 2. 刷新复盘棋盘局面
     self:_RefreshBoard()
 end
 
+--- 响应前进一手按钮点击
 function ReplayModalUI:_OnNextStepClick()
+    -- 1. 停止自动播放并将步数游标递增（上限为总手数）
     self:_StopPlay()
     self._cursor = math.min(#(ReplayModel.currentActions or {}), self._cursor + 1)
+
+    -- 2. 刷新复盘棋盘局面
     self:_RefreshBoard()
 end
 
+--- 响应跳至终局末尾按钮点击
 function ReplayModalUI:_OnEndStepClick()
+    -- 1. 停止自动播放并将步数游标定位到总手数
     self:_StopPlay()
     self._cursor = #(ReplayModel.currentActions or {})
+
+    -- 2. 刷新复盘棋盘局面
     self:_RefreshBoard()
 end
 
@@ -181,8 +216,11 @@ end
 
 --- 停止自动播放并恢复按钮文案
 function ReplayModalUI:_StopPlay()
+    -- 1. 清除播放标志与步进计时器
     self._playing = false
     self._playTimer = 0
+
+    -- 2. 还原播放按钮默认文案
     if self._playBtnText then
         self._playBtnText.text = "自动播放"
     end

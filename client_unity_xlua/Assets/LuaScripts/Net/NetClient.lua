@@ -70,6 +70,7 @@ end
 
 --- 查询当前加密通道是否已握手就绪
 function NetClient.IsConnected()
+    -- 1. 联合检查 Lua 连接标记与 C# WebSocketManager 握手就绪状态
     return _connected and CS.SimpleRustActor.WebSocketManager.Instance.IsReady
 end
 
@@ -122,6 +123,7 @@ end
 
 --- 主动断开底层 WebSocket 连接并清理心跳状态
 function NetClient.Disconnect()
+    -- 1. 重置连接标记与心跳计时器，并通知 C# 传输层断开套接字
     _connected = false
     _heartbeatTimer = 0
     CS.SimpleRustActor.WebSocketManager.Instance:Disconnect()

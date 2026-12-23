@@ -50,18 +50,21 @@ end
 
 --- 判断当前是否轮到本机玩家落子
 function GomokuModel.IsMyTurn()
+    -- 1. 读取己方执子色并校验对局未终局且轮次匹配
     local myColor = GomokuModel.GetMyColor()
     return (not GomokuModel.finished) and myColor ~= 0 and GomokuModel.currentTurn == myColor
 end
 
 --- 读取棋盘坐标 (x, y) 处棋子颜色（0=空 1=黑 2=白）
 function GomokuModel.GetStoneAt(x, y)
+    -- 1. 计算一维数组索引并返回该格棋子颜色
     local idx = y * GomokuModel.boardSize + x + 1
     return GomokuModel.board[idx] or 0
 end
 
 --- 写入棋盘坐标 (x, y) 处棋子颜色
 function GomokuModel.SetStoneAt(x, y, color)
+    -- 1. 计算一维数组索引并写入目标棋子颜色
     local idx = y * GomokuModel.boardSize + x + 1
     GomokuModel.board[idx] = color
 end

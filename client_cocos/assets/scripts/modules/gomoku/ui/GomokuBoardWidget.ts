@@ -22,17 +22,20 @@ export class GomokuBoardWidget {
     private boardSize = 15;
     private readonly touchHandler: (event: EventTouch) => void;
 
+    /** 构造棋盘组件封装并按需绑定触摸落子监听 */
     public constructor(
         boardAreaNode: Node,
         pieceLayerNode: Node,
         lastMoveDotNode: Node,
         clickReceiver: BoardClickReceiver | null = null,
     ) {
+        // 1. 保存棋盘容器、棋子层、末手标记点与点击回调接收者引用
         this.boardAreaNode = boardAreaNode;
         this.pieceLayerNode = pieceLayerNode;
         this.lastMoveDotNode = lastMoveDotNode;
         this.clickReceiver = clickReceiver;
 
+        // 2. 构造触摸事件回调：将屏幕坐标换算为棋盘格坐标并通知接收者
         this.touchHandler = (event: EventTouch): void => {
             if (!this.clickReceiver) {
                 return;
@@ -49,16 +52,19 @@ export class GomokuBoardWidget {
             }
         };
 
+        // 3. 仅在交互模式下向棋盘区域注册触摸结束事件
         if (this.clickReceiver) {
             this.boardAreaNode.on(Node.EventType.TOUCH_END, this.touchHandler);
         }
     }
 
+    /** 根据当前棋盘数组与末手坐标全量刷新棋子与红点标记 */
     public render(
         boardSize: number,
         board: readonly number[],
         lastMove: { x: number; y: number } | null,
     ): void {
+        // 1. 扩容节点池并计算棋盘内边距、步长与棋子尺寸
         this.boardSize = Math.max(2, boardSize);
         const total = this.boardSize * this.boardSize;
         this.ensurePoolSize(total);
@@ -70,6 +76,7 @@ export class GomokuBoardWidget {
         const step = span / (this.boardSize - 1);
         const stoneSize = Math.round(step * 0.88);
 
+        // 2. 读取黑白棋子缓存贴图并逐格更新节点显隐、位置与尺寸
         const blackFrame = ResourceLoader.getCachedSpriteFrame(ResPathConst.SpriteStoneBlack);
         const whiteFrame = ResourceLoader.getCachedSpriteFrame(ResPathConst.SpriteStoneWhite);
 
@@ -104,6 +111,7 @@ export class GomokuBoardWidget {
             }
         }
 
+        // 3. 更新最后一手高亮标记点位置并将其置顶，无有效末手时隐藏
         if (lastMove && lastMove.x >= 0 && lastMove.x < this.boardSize && lastMove.y >= 0 && lastMove.y < this.boardSize) {
             const dotX = -span / 2 + lastMove.x * step;
             const dotY = span / 2 - lastMove.y * step;
@@ -115,13 +123,17 @@ export class GomokuBoardWidget {
         }
     }
 
+    /** 释放棋盘触摸事件监听 */
     public dispose(): void {
+        // 1. 存在点击接收者且节点有效时注销触摸监听
         if (this.clickReceiver && this.boardAreaNode && this.boardAreaNode.isValid) {
             this.boardAreaNode.off(Node.EventType.TOUCH_END, this.touchHandler);
         }
     }
 
+    /** 按需扩容可复用的棋子精灵节点池 */
     private ensurePoolSize(targetCount: number): void {
+        // 1. 循环创建并隐藏不足数量的棋子节点，挂入棋子层容器
         while (this.pieceNodes.length < targetCount) {
             const node = new Node(`Stone_${this.pieceNodes.length}`);
             node.layer = Layers.Enum.UI_2D;
@@ -135,13 +147,16 @@ export class GomokuBoardWidget {
         }
     }
 
+    /** 将触摸事件 UI 坐标换算为最近的合法棋盘交叉点索引 */
     private touchEventToCoord(event: EventTouch): { x: number; y: number } | null {
+        // 1. 将屏幕 UI 触摸点转换到棋盘节点局部坐标系
         const tf = this.boardAreaNode.getComponent(UITransform);
         if (!tf) {
             return null;
         }
         const uiPos = event.getUILocation();
         const local = tf.convertToNodeSpaceAR(new Vec3(uiPos.x, uiPos.y, 0));
+        // 2. 按网格间距四舍五入计算交叉点坐标并校验是否越界
         const width = tf.contentSize.width;
         const pad = width * BOARD_PADDING_RATIO;
         const span = width - pad * 2;

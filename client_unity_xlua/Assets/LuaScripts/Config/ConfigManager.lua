@@ -43,30 +43,35 @@ end
 
 --- 获取全局竖表配置 TbGlobalConfig
 function ConfigManager.Global()
+    -- 1. 确保配置已加载并返回全局配置表
     if not _initialized then ConfigManager.Init() end
     return _tables.TbGlobalConfig
 end
 
 --- 按排行榜 ID 查询单条排行榜配置
 function ConfigManager.GetRank(rankId)
+    -- 1. 确保配置已加载并按 rankId 查表返回
     if not _initialized then ConfigManager.Init() end
     return _tables.TbRankConfig and _tables.TbRankConfig[rankId] or nil
 end
 
 --- 获取有序排行榜配置列表
 function ConfigManager.GetRankList()
+    -- 1. 确保配置已加载并返回预排序排行榜列表
     if not _initialized then ConfigManager.Init() end
     return _rankList
 end
 
 --- 按商品编号查询单条商城配置
 function ConfigManager.GetShop(shopId)
+    -- 1. 确保配置已加载并按 shopId 查表返回
     if not _initialized then ConfigManager.Init() end
     return _tables.TbShopConfig and _tables.TbShopConfig[shopId] or nil
 end
 
 --- 获取按 sortOrder 升序排列的商城配置列表
 function ConfigManager.GetShopList()
+    -- 1. 确保配置已加载并返回预排序商城列表
     if not _initialized then ConfigManager.Init() end
     return _shopList
 end

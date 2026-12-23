@@ -25,6 +25,7 @@ namespace SimpleRustActor
         /// <summary>返回当前 UTC 毫秒时间戳</summary>
         public static long NowUnixMs()
         {
+            // 1. 读取当前 UTC 时间并转换为毫秒级 Unix 时间戳
             return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
@@ -81,17 +82,22 @@ namespace SimpleRustActor
         /// <summary>强制刷新指定 RectTransform 布局</summary>
         public static void ForceRebuildLayout(RectTransform rect)
         {
+            // 1. 校验节点非空后立即触发 UGUI 布局重建
             if (rect == null) return;
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
         }
 
+        /// <summary>读取本地持久化 PlayerPrefs 字符串配置</summary>
         public static string GetPref(string key, string defaultValue)
         {
+            // 1. 按键名读取配置并在缺失时返回兜底默认值
             return PlayerPrefs.GetString(key, defaultValue ?? string.Empty);
         }
 
+        /// <summary>写入并立即落盘本地 PlayerPrefs 字符串配置</summary>
         public static void SetPref(string key, string value)
         {
+            // 1. 写入键值并触发 PlayerPrefs 立即持久化保存
             PlayerPrefs.SetString(key, value ?? string.Empty);
             PlayerPrefs.Save();
         }

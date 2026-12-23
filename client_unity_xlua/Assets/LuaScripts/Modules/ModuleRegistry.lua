@@ -62,6 +62,7 @@ end
 
 --- 驱动所有声明了 Tick 的业务模块（如逻辑时钟每秒刷新）
 function ModuleRegistry.TickAll(dt)
+    -- 1. 遍历已注册模块列表并调用其 Tick 方法
     for i = 1, #_orderedModules do
         local m = _orderedModules[i]
         if m.Tick then
@@ -72,6 +73,7 @@ end
 
 --- 打开客户端默认入口界面（登录页）
 function ModuleRegistry.StartEntry()
+    -- 1. 切换主页面至登录界面
     LoginCtrl.SwitchScreen(ScreenConst.Login)
 end
 

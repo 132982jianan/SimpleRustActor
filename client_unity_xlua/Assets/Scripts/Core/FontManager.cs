@@ -11,14 +11,17 @@ namespace SimpleRustActor
         private const string DefaultFontResourcePath = "Fonts/DefaultChineseFont";
         private static Font _defaultFont;
 
+        /// <summary>获取全局默认中文字体（优先持久化资产，缺失时创建系统动态字体）</summary>
         public static Font DefaultFont
         {
             get
             {
+                // 1. 优先从 Resources 加载持久化中文字体资产
                 if (_defaultFont == null)
                 {
                     _defaultFont = Resources.Load<Font>(DefaultFontResourcePath);
                 }
+                // 2. 资产缺失时回退创建系统动态中文字体
                 if (_defaultFont == null)
                 {
                     _defaultFont = CreateDynamicChineseFont(18);

@@ -62,29 +62,42 @@ export class CryptClientCodec {
     private aesRoundKeys: Uint8Array | null = null;
     private recvBuffer: Uint8Array = new Uint8Array(0);
 
+    /** 判断当前连接是否已完成 RSA 握手并持有有效 AES 轮密钥 */
     public isHandshakeDone(): boolean {
+        // 1. 检查 AES 扩展轮密钥是否已生成
         return this.aesRoundKeys !== null;
     }
 
+    /** 生成客户端 RSA-1024 密钥对并封装带 varint32 包头的 SPKI DER 握手帧 */
     public createHandshakeFrame(): Uint8Array {
+        // 1. 生成 1024 位 RSA 公私钥对
         this.rsaKeyPair = generateRsaKeyPair(NetConst.RsaKeyBits, BigInt(NetConst.RsaPublicExponent));
+        // 2. 将公钥导出为标准 X.509 SPKI DER 字节流
         const spkiDer = encodeRsaSpkiDer(this.rsaKeyPair.n, this.rsaKeyPair.e);
+        // 3. 附加 varint32 长度前缀并返回握手帧
         return prependVarint32(spkiDer);
     }
 
+    /** 将业务明文载荷执行 AES-128-ECB + PKCS7 加密并封装 varint32 长度帧 */
     public encodeFrame(plainBytes: Uint8Array): Uint8Array {
+        // 1. 校验 AES 轮密钥已就绪
         if (!this.aesRoundKeys) {
             throw new Error('AES 密钥尚未完成握手，无法发送加密帧');
         }
+        // 2. 执行 PKCS7 填充与 AES-128-ECB 分块加密
         const encrypted = aes128EcbEncryptPkcs7(plainBytes, this.aesRoundKeys);
+        // 3. 附加 varint32 长度头后返回完整发送帧
         return prependVarint32(encrypted);
     }
 
+    /** 喂入网络字节分片，重组 varint32 完整帧并完成握手解密或业务载荷解密 */
     public feedChunk(chunk: Uint8Array): { handshakeJustFinished: boolean; payloads: Uint8Array[] } {
+        // 1. 将新到达分片拼接到未消费接收缓冲区尾部
         this.recvBuffer = concatBytes(this.recvBuffer, chunk);
         const payloads: Uint8Array[] = [];
         let handshakeJustFinished = false;
 
+        // 2. 循环拆解缓冲区中所有完整的 varint32 长度帧
         while (true) {
             const frame = tryReadVarint32Frame(this.recvBuffer);
             if (!frame) {
@@ -92,6 +105,7 @@ export class CryptClientCodec {
             }
             this.recvBuffer = frame.remaining;
 
+            // 3. 尚未完成握手时，将首帧视为服务端下发的 RSA 加密 AES 密钥并解密展开轮密钥
             if (!this.aesRoundKeys) {
                 if (!this.rsaKeyPair) {
                     throw new Error('缺少 RSA 密钥对，无法完成握手');
@@ -105,34 +119,44 @@ export class CryptClientCodec {
                 continue;
             }
 
+            // 4. 握手完成后的后续帧按 AES-128-ECB + PKCS7 解密并收集明文载荷
             payloads.push(aes128EcbDecryptPkcs7(frame.body, this.aesRoundKeys));
         }
 
+        // 5. 返回本批次是否刚完成握手及解密出的明文载荷列表
         return { handshakeJustFinished, payloads };
     }
 }
 
 // ==================== BigInt RSA-1024 工具 ====================
 
+/** 调用运行时加密安全随机源生成指定长度的随机字节数组 */
 function getRandomBytes(length: number): Uint8Array {
+    // 1. 分配目标长度缓冲区并校验 crypto.getRandomValues 可用性
     const out = new Uint8Array(length);
     const cryptoObj = globalThis.crypto;
     if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
         throw new Error('当前运行时缺少 crypto.getRandomValues 加密随机数接口');
     }
+    // 2. 填充加密安全随机字节并返回
     cryptoObj.getRandomValues(out);
     return out;
 }
 
+/** 将无符号大端字节数组转换为 BigInt 整数 */
 function bytesToBigInt(bytes: Uint8Array): bigint {
+    // 1. 将每个字节转为两位十六进制字符拼接为 0x 前缀串
     let hex = '0x';
     for (let i = 0; i < bytes.length; i++) {
         hex += bytes[i].toString(16).padStart(2, '0');
     }
+    // 2. 空数组返回 0n，否则解析为 BigInt
     return bytes.length === 0 ? 0n : BigInt(hex);
 }
 
+/** 将非负 BigInt 编码为无符号大端字节数组（支持可选定长左补零） */
 function bigIntToBytes(value: bigint, fixedLength?: number): Uint8Array {
+    // 1. 校验数值非负并转为偶数位十六进制字符串
     if (value < 0n) {
         throw new Error('不支持负数转换为无符号大端字节序');
     }
@@ -140,11 +164,13 @@ function bigIntToBytes(value: bigint, fixedLength?: number): Uint8Array {
     if (hex.length % 2 !== 0) {
         hex = '0' + hex;
     }
+    // 2. 计算输出长度并校验定长缓冲是否溢出
     const rawLen = hex.length / 2;
     const len = fixedLength !== undefined ? fixedLength : rawLen;
     if (fixedLength !== undefined && rawLen > fixedLength) {
         throw new Error(`大整数溢出定长字节缓冲: ${rawLen} > ${fixedLength}`);
     }
+    // 3. 右对齐写入大端字节并返回结果
     const out = new Uint8Array(len);
     const offset = len - rawLen;
     for (let i = 0; i < rawLen; i++) {
@@ -153,13 +179,17 @@ function bigIntToBytes(value: bigint, fixedLength?: number): Uint8Array {
     return out;
 }
 
+/** 使用二进制快速幂计算大整数模幂 (base ^ exp) mod mod */
 function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
+    // 1. 模数为 1 时直接返回 0n
     if (mod === 1n) {
         return 0n;
     }
+    // 2. 将底数规范化到 [0, mod) 并初始化累乘结果
     let result = 1n;
     let b = ((base % mod) + mod) % mod;
     let e = exp;
+    // 3. 按指数二进制位迭代平方与模乘
     while (e > 0n) {
         if ((e & 1n) === 1n) {
             result = (result * b) % mod;
@@ -169,10 +199,13 @@ function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
             b = (b * b) % mod;
         }
     }
+    // 4. 返回最终模幂结果
     return result;
 }
 
+/** 使用欧几里得辗转相除法计算两个大整数的最大公约数 */
 function gcd(a: bigint, b: bigint): bigint {
+    // 1. 迭代取余直至余数为 0
     let x = a;
     let y = b;
     while (y !== 0n) {
@@ -180,14 +213,18 @@ function gcd(a: bigint, b: bigint): bigint {
         x = y;
         y = t;
     }
+    // 2. 返回最大公约数
     return x;
 }
 
+/** 使用扩展欧几里得算法计算 a 在模 m 下的乘法逆元 */
 function modInverse(a: bigint, m: bigint): bigint {
+    // 1. 初始化余数与贝祖系数迭代变量
     let oldR = ((a % m) + m) % m;
     let r = m;
     let oldS = 1n;
     let s = 0n;
+    // 2. 执行扩展欧几里得迭代直至余数归零
     while (r !== 0n) {
         const q = oldR / r;
         const nextR = oldR - q * r;
@@ -197,23 +234,28 @@ function modInverse(a: bigint, m: bigint): bigint {
         oldS = s;
         s = nextS;
     }
+    // 3. 校验互素条件并将逆元归一化到 [0, m)
     if (oldR !== 1n) {
         throw new Error('模逆元不存在');
     }
     return ((oldS % m) + m) % m;
 }
 
+/** 使用小素数试除与 Miller-Rabin 概率算法检测大整数素性 */
 function isProbablePrime(n: bigint, rounds = 12): boolean {
+    // 1. 快速处理小于 2、2/3 及偶数边界情况
     if (n < 2n) return false;
     if (n === 2n || n === 3n) return true;
     if ((n & 1n) === 0n) return false;
 
+    // 2. 先用预设小素数表做快速试除过滤合数
     for (let i = 0; i < SMALL_PRIMES.length; i++) {
         const p = SMALL_PRIMES[i];
         if (n === p) return true;
         if (n % p === 0n) return false;
     }
 
+    // 3. 将 n - 1 分解为 d * 2^s 形式
     let d = n - 1n;
     let s = 0;
     while ((d & 1n) === 0n) {
@@ -221,6 +263,7 @@ function isProbablePrime(n: bigint, rounds = 12): boolean {
         s++;
     }
 
+    // 4. 执行指定轮次的随机底数 Miller-Rabin 素性测试
     const nMinus3 = n - 3n;
     const byteLen = Math.ceil(n.toString(2).length / 8);
 
@@ -243,19 +286,22 @@ function isProbablePrime(n: bigint, rounds = 12): boolean {
             return false;
         }
     }
+    // 5. 全部轮次通过则判定为概率素数
     return true;
 }
 
+/** 生成指定比特长度且满足 gcd(p-1, e) = 1 的大素数 */
 function generatePrime(bits: number, e: bigint): bigint {
+    // 1. 按目标比特长度循环采样随机奇数起点
     const byteLen = bits / 8;
     while (true) {
         const buf = getRandomBytes(byteLen);
-        // 置位最高两位，确保 p*q 严格为 2*bits 位
+        // 2. 置位最高两位与最低位，确保位宽达标且为奇数
         buf[0] |= 0xc0;
         buf[byteLen - 1] |= 0x01;
         let candidate = bytesToBigInt(buf);
 
-        // 线性步进搜素，显著降低随机字节调用次数
+        // 3. 线性步进 +2 搜索满足与 e 互素且通过素性检测的候选值
         for (let step = 0; step < 512; step++) {
             if (gcd(candidate - 1n, e) === 1n && isProbablePrime(candidate)) {
                 return candidate;
@@ -265,10 +311,13 @@ function generatePrime(bits: number, e: bigint): bigint {
     }
 }
 
+/** 生成包含 CRT 参数的指定比特长度 RSA 密钥对 */
 function generateRsaKeyPair(bits: number, e: bigint): RsaKeyPair {
+    // 1. 计算单个素数位宽与模数最小下界
     const halfBits = bits / 2;
     const minModulus = 1n << BigInt(bits - 1);
 
+    // 2. 循环生成两个不同大素数 p、q 并校验模数位宽与欧拉函数互素
     while (true) {
         const p = generatePrime(halfBits, e);
         const q = generatePrime(halfBits, e);
@@ -283,6 +332,7 @@ function generateRsaKeyPair(bits: number, e: bigint): RsaKeyPair {
         if (gcd(e, phi) !== 1n) {
             continue;
         }
+        // 3. 计算私钥指数 d 以及 CRT 加速参数 dp、dq、qInv 并返回
         const d = modInverse(e, phi);
         const dp = d % (p - 1n);
         const dq = d % (q - 1n);
@@ -291,10 +341,13 @@ function generateRsaKeyPair(bits: number, e: bigint): RsaKeyPair {
     }
 }
 
+/** 将长度值按 ASN.1 DER 规则编码为短格式或长格式长度字节 */
 function derEncodeLength(len: number): Uint8Array {
+    // 1. 小于 128 时直接采用单字节短格式编码
     if (len < 0x80) {
         return new Uint8Array([len]);
     }
+    // 2. 大于等于 128 时按大端拆分长度字节并附加长格式头字节
     const bytes: number[] = [];
     let tmp = len;
     while (tmp > 0) {
@@ -304,17 +357,23 @@ function derEncodeLength(len: number): Uint8Array {
     return new Uint8Array([0x80 | bytes.length, ...bytes]);
 }
 
+/** 按 ASN.1 DER TLV 结构封装标签、长度与内容字节 */
 function derWrap(tag: number, content: Uint8Array): Uint8Array {
+    // 1. 编码内容长度字节并分配完整 TLV 输出缓冲
     const lenBytes = derEncodeLength(content.length);
     const out = new Uint8Array(1 + lenBytes.length + content.length);
+    // 2. 依次写入 Tag、Length、Value 并返回
     out[0] = tag;
     out.set(lenBytes, 1);
     out.set(content, 1 + lenBytes.length);
     return out;
 }
 
+/** 将非负大整数编码为 ASN.1 DER INTEGER 字节序列 */
 function derEncodeInteger(value: bigint): Uint8Array {
+    // 1. 将大整数转为无符号大端字节
     const raw = bigIntToBytes(value);
+    // 2. 若最高位为 1 则补前导 0x00 避免被解析为负数，再封装 INTEGER 标签 0x02
     if (raw.length > 0 && (raw[0] & 0x80) !== 0) {
         const padded = new Uint8Array(raw.length + 1);
         padded[0] = 0x00;
@@ -324,31 +383,39 @@ function derEncodeInteger(value: bigint): Uint8Array {
     return derWrap(0x02, raw);
 }
 
+/** 将 RSA 公钥 (n, e) 编码为标准 X.509 SubjectPublicKeyInfo DER 格式 */
 function encodeRsaSpkiDer(n: bigint, e: bigint): Uint8Array {
+    // 1. 编码 PKCS#1 RSAPublicKey SEQUENCE { n, e }
     const rsaPubKey = derWrap(0x30, concatBytes(derEncodeInteger(n), derEncodeInteger(e)));
+    // 2. 前置未用比特数 0x00 并封装为 BIT STRING (0x03)
     const bitStringBody = new Uint8Array(rsaPubKey.length + 1);
     bitStringBody[0] = 0x00;
     bitStringBody.set(rsaPubKey, 1);
     const bitString = derWrap(0x03, bitStringBody);
+    // 3. 拼接 RSA 算法标识 OID 与 BIT STRING 并封装外层 SEQUENCE
     return derWrap(0x30, concatBytes(RSA_OID_SPKI_ALGO, bitString));
 }
 
+/** 使用 CRT 加速执行 RSAES-PKCS1-V1_5 解密并校验移除填充 */
 function rsaPkcs1v15Decrypt(cipherBytes: Uint8Array, key: RsaKeyPair, modulusBytes: number): Uint8Array {
+    // 1. 将密文字节转为大整数并校验小于模数 n
     const c = bytesToBigInt(cipherBytes);
     if (c >= key.n) {
         throw new Error('RSA 密文超出模数范围');
     }
-    // 使用 CRT 加速解密
+    // 2. 利用中国剩余定理（CRT）分模计算并合并明文大整数 m
     const m1 = modPow(c % key.p, key.dp, key.p);
     const m2 = modPow(c % key.q, key.dq, key.q);
     const diff = ((m1 - m2) % key.p + key.p) % key.p;
     const h = (key.qInv * diff) % key.p;
     const m = m2 + h * key.q;
 
+    // 3. 还原定长编码块并校验 PKCS#1 v1.5 块头 0x00 0x02
     const em = bigIntToBytes(m, modulusBytes);
     if (em[0] !== 0x00 || em[1] !== 0x02) {
         throw new Error('RSA PKCS1v15 解密块头校验失败');
     }
+    // 4. 查找非零填充后的 0x00 分隔字节并校验最小 8 字节填充长度
     let sep = -1;
     for (let i = 2; i < em.length; i++) {
         if (em[i] === 0x00) {
@@ -359,16 +426,21 @@ function rsaPkcs1v15Decrypt(cipherBytes: Uint8Array, key: RsaKeyPair, modulusByt
     if (sep < 10) {
         throw new Error('RSA PKCS1v15 填充长度不足');
     }
+    // 5. 截取分隔符之后的明文载荷返回
     return em.subarray(sep + 1);
 }
 
 // ==================== FIPS-197 AES-128-ECB + PKCS7 ====================
 
+/** 计算有限域 GF(2^8) 上乘以 2 的 xtime 变换 */
 function xtime(a: number): number {
+    // 1. 左移一位并在原最高位为 1 时异或 AES 不可约多项式 0x1b
     return ((a << 1) ^ (((a >> 7) & 1) * 0x1b)) & 0xff;
 }
 
+/** 计算有限域 GF(2^8) 上的字节乘法 */
 function gmul(a: number, b: number): number {
+    // 1. 按乘数 b 的 8 个比特位循环累加异或与 xtime 移位
     let p = 0;
     let aa = a;
     let bb = b;
@@ -379,12 +451,16 @@ function gmul(a: number, b: number): number {
         aa = xtime(aa);
         bb >>= 1;
     }
+    // 2. 返回有限域乘积字节
     return p;
 }
 
+/** 按 FIPS-197 规范将 16 字节 AES-128 初始密钥扩展为 176 字节 11 轮密钥 */
 function expandAes128Key(key: Uint8Array): Uint8Array {
+    // 1. 分配 176 字节轮密钥表并拷入第 0 轮初始密钥
     const w = new Uint8Array(176);
     w.set(key, 0);
+    // 2. 依次派生第 4~43 个 32 位字（每 4 个字执行 RotWord、SubWord 与 Rcon 异或）
     for (let i = 4; i < 44; i++) {
         const prev = (i - 1) * 4;
         let t0 = w[prev];
@@ -408,23 +484,29 @@ function expandAes128Key(key: Uint8Array): Uint8Array {
         w[dst + 2] = w[base + 2] ^ t2;
         w[dst + 3] = w[base + 3] ^ t3;
     }
+    // 3. 返回完整扩展轮密钥表
     return w;
 }
 
+/** 将指定轮次的 16 字节轮密钥异或叠加到 AES 状态矩阵 */
 function addRoundKey(state: Uint8Array, roundKeys: Uint8Array, round: number): void {
+    // 1. 定位当前轮密钥偏移并逐字节与状态数组异或
     const off = round * 16;
     for (let i = 0; i < 16; i++) {
         state[i] ^= roundKeys[off + i];
     }
 }
 
+/** 对单个 16 字节分组执行标准 FIPS-197 AES-128 加密 */
 function encryptAes128Block(input: Uint8Array, inOffset: number, output: Uint8Array, outOffset: number, roundKeys: Uint8Array): void {
+    // 1. 拷入输入分组并执行初始第 0 轮轮密钥加
     const s = new Uint8Array(16);
     for (let i = 0; i < 16; i++) {
         s[i] = input[inOffset + i];
     }
     addRoundKey(s, roundKeys, 0);
 
+    // 2. 执行第 1~10 轮加密迭代（SubBytes -> ShiftRows -> 可选 MixColumns -> AddRoundKey）
     for (let round = 1; round <= 10; round++) {
         // SubBytes
         for (let i = 0; i < 16; i++) {
@@ -454,16 +536,20 @@ function encryptAes128Block(input: Uint8Array, inOffset: number, output: Uint8Ar
         addRoundKey(s, roundKeys, round);
     }
 
+    // 3. 将加密后的 16 字节状态写回输出缓冲指定偏移
     output.set(s, outOffset);
 }
 
+/** 对单个 16 字节分组执行标准 FIPS-197 AES-128 解密 */
 function decryptAes128Block(input: Uint8Array, inOffset: number, output: Uint8Array, outOffset: number, roundKeys: Uint8Array): void {
+    // 1. 拷入密文分组并执行第 10 轮初始轮密钥加
     const s = new Uint8Array(16);
     for (let i = 0; i < 16; i++) {
         s[i] = input[inOffset + i];
     }
     addRoundKey(s, roundKeys, 10);
 
+    // 2. 逆序执行第 9~0 轮解密迭代（InvShiftRows -> InvSubBytes -> AddRoundKey -> 可选 InvMixColumns）
     for (let round = 9; round >= 0; round--) {
         // InvShiftRows
         let t = s[13]; s[13] = s[9]; s[9] = s[5]; s[5] = s[1]; s[1] = t;
@@ -493,32 +579,41 @@ function decryptAes128Block(input: Uint8Array, inOffset: number, output: Uint8Ar
         }
     }
 
+    // 3. 将解密后的 16 字节明文写回输出缓冲指定偏移
     output.set(s, outOffset);
 }
 
+/** 使用 AES-128-ECB 模式与 PKCS7 填充加密任意长度明文 */
 function aes128EcbEncryptPkcs7(plain: Uint8Array, roundKeys: Uint8Array): Uint8Array {
+    // 1. 计算 PKCS7 填充字节数并构造分组对齐的明文缓冲
     const blockSize = NetConst.AesBlockByteLength;
     const padLen = blockSize - (plain.length % blockSize);
     const padded = new Uint8Array(plain.length + padLen);
     padded.set(plain, 0);
     padded.fill(padLen, plain.length);
 
+    // 2. 按 16 字节分组逐块执行 AES-128 加密
     const out = new Uint8Array(padded.length);
     for (let offset = 0; offset < padded.length; offset += blockSize) {
         encryptAes128Block(padded, offset, out, offset, roundKeys);
     }
+    // 3. 返回完整密文字节数组
     return out;
 }
 
+/** 使用 AES-128-ECB 模式解密密文并校验剥离 PKCS7 填充 */
 function aes128EcbDecryptPkcs7(cipher: Uint8Array, roundKeys: Uint8Array): Uint8Array {
+    // 1. 校验密文非空且长度为 16 字节整数倍
     const blockSize = NetConst.AesBlockByteLength;
     if (cipher.length === 0 || cipher.length % blockSize !== 0) {
         throw new Error(`非法 AES 密文长度: ${cipher.length}`);
     }
+    // 2. 按 16 字节分组逐块执行 AES-128 解密
     const out = new Uint8Array(cipher.length);
     for (let offset = 0; offset < cipher.length; offset += blockSize) {
         decryptAes128Block(cipher, offset, out, offset, roundKeys);
     }
+    // 3. 校验尾部 PKCS7 填充值范围与字节一致性
     const padLen = out[out.length - 1];
     if (padLen < 1 || padLen > blockSize) {
         throw new Error(`非法 PKCS7 填充值: ${padLen}`);
@@ -528,12 +623,15 @@ function aes128EcbDecryptPkcs7(cipher: Uint8Array, roundKeys: Uint8Array): Uint8
             throw new Error('AES PKCS7 填充校验失败');
         }
     }
+    // 4. 剥离尾部填充并返回明文切片
     return out.subarray(0, out.length - padLen);
 }
 
 // ==================== varint32 分帧 ====================
 
+/** 为字节载荷前置无符号 varint32 长度前缀头 */
 export function prependVarint32(body: Uint8Array): Uint8Array {
+    // 1. 按每 7 位一组将载荷长度编码为 varint32 字节序列
     const header: number[] = [];
     let value = body.length >>> 0;
     while (true) {
@@ -544,17 +642,21 @@ export function prependVarint32(body: Uint8Array): Uint8Array {
         header.push((value & 0x7f) | 0x80);
         value >>>= 7;
     }
+    // 2. 合并长度头与载荷体并返回完整帧
     const out = new Uint8Array(header.length + body.length);
     out.set(header, 0);
     out.set(body, header.length);
     return out;
 }
 
+/** 尝试从缓冲区头部解析一个完整的 varint32 长度帧（半包时返回 null） */
 export function tryReadVarint32Frame(buf: Uint8Array): { body: Uint8Array; remaining: Uint8Array } | null {
+    // 1. 初始化长度累加器、位移计数与最大头部读取上限
     let length = 0;
     let shift = 0;
     let headerBytes = 0;
     const limit = Math.min(buf.length, NetConst.VarintMaxHeaderBytes);
+    // 2. 逐字节读取 varint32 长度头，遇到最高位为 0 的末字节时校验载荷是否完整
     for (let i = 0; i < limit; i++) {
         const b = buf[i];
         length |= (b & 0x7f) << shift;
@@ -564,6 +666,7 @@ export function tryReadVarint32Frame(buf: Uint8Array): { body: Uint8Array; remai
             if (buf.length < headerBytes + unsignedLen) {
                 return null;
             }
+            // 3. 数据充足时切片返回帧体与剩余未消费字节
             return {
                 body: buf.subarray(headerBytes, headerBytes + unsignedLen),
                 remaining: buf.subarray(headerBytes + unsignedLen),
@@ -571,12 +674,16 @@ export function tryReadVarint32Frame(buf: Uint8Array): { body: Uint8Array; remai
         }
         shift += 7;
     }
+    // 4. 长度头尚未收全时返回 null 等待后续字节分片
     return null;
 }
 
+/** 拼接两段 Uint8Array 字节数组（任一为空时直接零拷贝复用另一段） */
 function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
+    // 1. 任一输入为空数组时直接返回另一段避免无谓拷贝
     if (a.length === 0) return b;
     if (b.length === 0) return a;
+    // 2. 分配合并长度缓冲并顺序拷贝两段数据
     const merged = new Uint8Array(a.length + b.length);
     merged.set(a, 0);
     merged.set(b, a.length);

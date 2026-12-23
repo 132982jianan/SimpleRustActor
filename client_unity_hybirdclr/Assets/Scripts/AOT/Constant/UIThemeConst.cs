@@ -98,6 +98,7 @@ namespace SimpleRustActor.AOT.Constant
         /// <summary>按 Hex 字符串与透明度解析 Unity Color</summary>
         public static Color Hex(string hex, float alpha = 1f)
         {
+            // 1. 解析十六进制颜色字符串并覆写透明度通道
             ColorUtility.TryParseHtmlString(hex, out Color color);
             color.a = alpha;
             return color;
@@ -106,6 +107,7 @@ namespace SimpleRustActor.AOT.Constant
         /// <summary>按 Hex 字符串解析不透明 Color32</summary>
         public static Color32 Hex32(string hex)
         {
+            // 1. 解析为不透明 Color 后隐式转换为 Color32
             return Hex(hex, 1f);
         }
     }

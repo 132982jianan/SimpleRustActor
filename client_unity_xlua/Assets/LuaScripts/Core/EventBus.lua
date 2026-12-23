@@ -67,6 +67,7 @@ end
 
 --- 清空全局全部事件监听
 function EventBus.ClearAll()
+    -- 1. 重置全局监听映射表
     _listeners = {}
 end
 

@@ -47,34 +47,72 @@ function BaseUI:Ref(key)
     return obj
 end
 
+--- 按语义 Key 获取关联的 GameObject
 function BaseUI:GetGameObject(key)
+    -- 1. 校验收集器后按 Key 查询 GameObject
     if not self.refs then return nil end
     return self.refs:GetGameObject(key)
 end
 
+--- 按语义 Key 获取关联的 Transform
 function BaseUI:GetTransform(key)
+    -- 1. 校验收集器后按 Key 查询 Transform
     if not self.refs then return nil end
     return self.refs:GetTransform(key)
 end
 
+--- 按语义 Key 与组件类型获取指定 UGUI/Unity 组件
 function BaseUI:GetComp(key, compType)
+    -- 1. 校验收集器并提取目标类型组件
     if not self.refs then return nil end
     local comp = self.refs:GetComponentByKey(key, compType)
+
+    -- 2. 未命中时打印告警便于定位配置缺失
     if not comp then
         CS.UnityEngine.Debug.LogWarning(string.format("[%s] 未找到组件 Key=%s", tostring(self.name), tostring(key)))
     end
     return comp
 end
 
-function BaseUI:GetText(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.Text)) end
-function BaseUI:GetButton(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.Button)) end
-function BaseUI:GetInput(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.InputField)) end
-function BaseUI:GetImage(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.Image)) end
-function BaseUI:GetRawImage(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.RawImage)) end
-function BaseUI:GetScrollRect(key) return self:GetComp(key, typeof(CS.UnityEngine.UI.ScrollRect)) end
+--- 按语义 Key 获取 Text 组件
+function BaseUI:GetText(key)
+    -- 1. 委托 GetComp 提取 UGUI Text 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.Text))
+end
+
+--- 按语义 Key 获取 Button 组件
+function BaseUI:GetButton(key)
+    -- 1. 委托 GetComp 提取 UGUI Button 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.Button))
+end
+
+--- 按语义 Key 获取 InputField 组件
+function BaseUI:GetInput(key)
+    -- 1. 委托 GetComp 提取 UGUI InputField 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.InputField))
+end
+
+--- 按语义 Key 获取 Image 组件
+function BaseUI:GetImage(key)
+    -- 1. 委托 GetComp 提取 UGUI Image 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.Image))
+end
+
+--- 按语义 Key 获取 RawImage 组件
+function BaseUI:GetRawImage(key)
+    -- 1. 委托 GetComp 提取 UGUI RawImage 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.RawImage))
+end
+
+--- 按语义 Key 获取 ScrollRect 组件
+function BaseUI:GetScrollRect(key)
+    -- 1. 委托 GetComp 提取 UGUI ScrollRect 组件
+    return self:GetComp(key, typeof(CS.UnityEngine.UI.ScrollRect))
+end
 
 --- 提取克隆列表项节点上的 UIReferenceCollector 组件
 function BaseUI.GetItemCollector(itemGo)
+    -- 1. 校验节点非空后获取挂载的引用收集器
     if not itemGo then return nil end
     return itemGo:GetComponent(CollectorType)
 end

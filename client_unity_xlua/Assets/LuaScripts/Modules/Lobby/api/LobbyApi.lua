@@ -9,11 +9,13 @@ local LobbyApi = {}
 
 --- 发送开始五子棋快速匹配请求
 function LobbyApi.StartMatch()
+    -- 1. 上行空载荷开始匹配请求协议
     return NetClient.Send(M.MsgGomokuMatchStartReq, {})
 end
 
 --- 发送取消五子棋快速匹配请求
 function LobbyApi.CancelMatch()
+    -- 1. 上行空载荷取消匹配请求协议
     return NetClient.Send(M.MsgGomokuMatchCancelReq, {})
 end
 

@@ -29,30 +29,37 @@ namespace SimpleRustActor.AOT.HotUpdate
         private readonly IHotUpdateAssetProvider _provider;
         private bool _aotMetadataLoaded;
 
+        /// <summary>使用指定资产提供者构造热更加载器，未指定时回退为 StreamingAssets 提供者</summary>
         public HotUpdateLoader(IHotUpdateAssetProvider provider)
         {
+            // 1. 绑定热更资产提供者并在为空时使用默认本地实现
             _provider = provider ?? new StreamingAssetsHotUpdateProvider();
         }
 
         /// <summary>替换自定义热更资产提供者（如未来接入远端 HTTP 热更下载器）</summary>
         public static void ConfigureProvider(IHotUpdateAssetProvider provider)
         {
+            // 1. 以新提供者重建全局默认 HotUpdateLoader 实例
             _current = new HotUpdateLoader(provider);
         }
 
         /// <summary>读取 Luban 导出的 JSON 配置文本（不含扩展名，自动拼接 Config/Json/{name}.json）</summary>
         public string ReadConfigJson(string tableFileName)
         {
+            // 1. 自动补齐 .json 后缀并拼装相对路径
             string file = tableFileName.EndsWith(HotUpdateConst.JsonExtension, StringComparison.OrdinalIgnoreCase)
                 ? tableFileName
                 : tableFileName + HotUpdateConst.JsonExtension;
             string relativePath = $"{HotUpdateConst.ConfigJsonDir}/{file}";
+
+            // 2. 通过资产提供者读取 UTF-8 配置文本
             return _provider.ReadAllText(relativePath);
         }
 
         /// <summary>校验编译产出的 HotUpdate.dll.bytes 是否存在且具备有效 PE 头（MZ）</summary>
         public bool VerifyCompiledHotUpdateDll(out int byteLength, out string error)
         {
+            // 1. 初始化输出参数并校验热更 DLL 文件是否存在
             byteLength = 0;
             error = null;
             string relativePath = $"{HotUpdateConst.HotUpdateDllDir}/{HotUpdateConst.HotUpdateDllFileName}";
@@ -62,6 +69,7 @@ namespace SimpleRustActor.AOT.HotUpdate
                 return false;
             }
 
+            // 2. 读取字节流并校验长度与 PE 魔数头（MZ）
             byte[] bytes = _provider.ReadAllBytes(relativePath);
             byteLength = bytes.Length;
             if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
@@ -75,9 +83,11 @@ namespace SimpleRustActor.AOT.HotUpdate
         /// <summary>在 IL2CPP 环境下为泛型共享加载 AOT 补充元数据</summary>
         public int LoadAotSupplementalMetadata()
         {
+            // 1. 幂等检查，避免重复加载 AOT 补充元数据
             if (_aotMetadataLoaded) return 0;
             _aotMetadataLoaded = true;
 
+            // 2. 编辑器环境跳过加载，真机 IL2CPP 环境逐个读取并注册补充元数据
 #if UNITY_EDITOR
             return 0;
 #else
@@ -117,6 +127,7 @@ namespace SimpleRustActor.AOT.HotUpdate
         /// <summary>加载 HotUpdate 程序集（Editor 直跑源码或可选校验产物；Standalone/IL2CPP 从字节流 Assembly.Load）</summary>
         public Assembly LoadHotUpdateAssembly(bool verifyCompiledDllInEditor)
         {
+            // 1. Editor 模式下按需校验 DLL 产物后从当前 AppDomain 查找已加载的源码程序集
 #if UNITY_EDITOR
             if (verifyCompiledDllInEditor)
             {
@@ -140,6 +151,7 @@ namespace SimpleRustActor.AOT.HotUpdate
             }
             throw new InvalidOperationException($"[HotUpdateLoader] Editor 中未找到热更程序集: {HotUpdateConst.HotUpdateAssemblyName}");
 #else
+            // 2. Standalone/IL2CPP 模式下先补齐 AOT 元数据，再从字节流动态加载热更程序集
             LoadAotSupplementalMetadata();
             string relativePath = $"{HotUpdateConst.HotUpdateDllDir}/{HotUpdateConst.HotUpdateDllFileName}";
             byte[] dllBytes = _provider.ReadAllBytes(relativePath);

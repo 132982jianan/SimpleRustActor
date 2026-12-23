@@ -52,6 +52,7 @@ end
 
 --- 处理内部会话重置事件：清空排行榜缓存
 function RankCtrl._OnEventSessionReset()
+    -- 1. 复位排行榜数据模型
     RankModel.Reset()
 end
 

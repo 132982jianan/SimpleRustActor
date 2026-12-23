@@ -224,18 +224,22 @@ namespace SimpleRustActor
             return DerSequence(algoId, bitString);
         }
 
+        /// <summary>将无符号大端整数字节编码为 ASN.1 DER INTEGER</summary>
         private static byte[] DerInteger(byte[] unsignedBigEndian)
         {
+            // 1. 跳过前导 0 字节，仅保留最短有效大端表示
             int offset = 0;
             while (offset < unsignedBigEndian.Length - 1 && unsignedBigEndian[offset] == 0)
             {
                 offset++;
             }
 
+            // 2. 若最高位为 1 则前置 0x00 避免被解析为负数
             int len = unsignedBigEndian.Length - offset;
             bool needLeadingZero = (unsignedBigEndian[offset] & 0x80) != 0;
             int contentLen = len + (needLeadingZero ? 1 : 0);
 
+            // 3. 写入 INTEGER 标签 (0x02)、长度与正数内容
             using (var ms = new MemoryStream(contentLen + 6))
             {
                 ms.WriteByte(0x02);
@@ -246,8 +250,10 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>将字节数组封装为 ASN.1 DER BIT STRING（0 个未使用位）</summary>
         private static byte[] DerBitString(byte[] content)
         {
+            // 1. 写入 BIT STRING 标签 (0x03)、总长度、补零计数 0x00 与原始数据
             using (var ms = new MemoryStream(content.Length + 7))
             {
                 ms.WriteByte(0x03);
@@ -258,11 +264,14 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>将多个已编码子元素顺序拼装为 ASN.1 DER SEQUENCE</summary>
         private static byte[] DerSequence(params byte[][] parts)
         {
+            // 1. 汇总全部子元素的总字节长度
             int total = 0;
             for (int i = 0; i < parts.Length; i++) total += parts[i].Length;
 
+            // 2. 写入 SEQUENCE 标签 (0x30)、总长度并依次拷贝子元素
             using (var ms = new MemoryStream(total + 6))
             {
                 ms.WriteByte(0x30);
@@ -275,8 +284,10 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>按 ASN.1 DER 短格式/长格式向流写入长度字段</summary>
         private static void WriteDerLength(Stream stream, int length)
         {
+            // 1. 按长度区间分别以单字节短格式或 1/2 字节长格式写入
             if (length < 0x80)
             {
                 stream.WriteByte((byte)length);

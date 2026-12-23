@@ -35,7 +35,10 @@ end
 
 --- 从五子棋房间全量快照恢复近期聊天记录
 function ChatCtrl.LoadHistoryFromSnapshot(recentChats)
+    -- 1. 覆盖写入房间历史聊天缓存
     ChatModel.SetHistory(recentChats)
+
+    -- 2. 通知房聊视图刷新列表
     EventBus.Emit(EventConst.ChatUpdatedEvent)
 end
 
@@ -53,11 +56,13 @@ end
 
 --- 处理内部会话重置事件：清空房间聊天缓存
 function ChatCtrl._OnEventSessionReset()
+    -- 1. 复位房间聊天数据模型
     ChatModel.Reset()
 end
 
 --- 处理发送聊天响应：失败时提示错误原因
 function ChatCtrl._OnMsgChatSendResp(resp)
+    -- 1. 校验错误码并在失败时弹出提示
     if resp.code ~= E.ErrOk then
         ToastManager.Show(ErrorText.Get(resp.code), "error")
     end

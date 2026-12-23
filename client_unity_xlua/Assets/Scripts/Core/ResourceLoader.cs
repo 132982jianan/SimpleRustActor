@@ -37,9 +37,11 @@ namespace SimpleRustActor
         /// <summary>直接从 Resources 目录加载指定类型资产</summary>
         public T Load<T>(string resourcePath) where T : UnityEngine.Object
         {
+            // 1. 调用 Unity Resources.Load 同步加载指定类型资源
             return Resources.Load<T>(resourcePath);
         }
 
+        /// <summary>异步加载 Prefab 并完成实例化、字体兜底与回调派发的协程</summary>
         private IEnumerator LoadAndInstantiateCoroutine(string resourcePath, Action<GameObject> onInstantiated)
         {
             // 1. 发起异步加载请求并等待完成

@@ -9,6 +9,7 @@ local ChatModel = {
 
 --- 清空房间聊天缓存
 function ChatModel.Reset()
+    -- 1. 重置消息数组为空表
     ChatModel.messages = {}
 end
 

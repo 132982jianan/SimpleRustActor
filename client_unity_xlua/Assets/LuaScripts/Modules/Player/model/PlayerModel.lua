@@ -9,6 +9,7 @@ local PlayerModel = {
 
 --- 清空当前登录玩家档案
 function PlayerModel.Reset()
+    -- 1. 置空内存中的玩家档案缓存
     PlayerModel.brief = nil
 end
 
@@ -34,11 +35,13 @@ end
 
 --- 覆盖写入最新玩家档案
 function PlayerModel.SetBrief(protoBrief)
+    -- 1. 规范化解析协议档案并覆盖写入模型
     PlayerModel.brief = PlayerModel.ParseBrief(protoBrief)
 end
 
 --- 局部更新玩家欢乐豆余额
 function PlayerModel.SetBeans(beans)
+    -- 1. 仅当档案存在且新豆子数有效时更新余额
     if PlayerModel.brief and beans ~= nil then
         PlayerModel.brief.beans = beans
     end
@@ -46,6 +49,7 @@ end
 
 --- 返回当前玩家唯一 ID（未登录返回 0）
 function PlayerModel.GetPlayerId()
+    -- 1. 从玩家档案读取 playerId，未就绪时兜底返回 0
     return PlayerModel.brief and PlayerModel.brief.playerId or 0
 end
 

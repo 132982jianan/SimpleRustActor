@@ -9,9 +9,13 @@ namespace SimpleRustActor.HotUpdate.Net
      */
     public static class ErrorText
     {
+        /// <summary>将服务端 ErrorCode 枚举转换为面向用户的中文错误提示</summary>
         public static string Get(ErrorCode code)
         {
+            // 1. 读取配置表中的聊天最大字数上限，用于动态拼装超长提示
             int maxLen = ConfigManager.Global?.ChatMaxContentLen ?? GameConst.FallbackChatMaxContentLen;
+
+            // 2. 按错误码枚举分支返回对应中文提示文案，未知错误回退展示数字码
             switch (code)
             {
                 case ErrorCode.ErrOk: return "成功";

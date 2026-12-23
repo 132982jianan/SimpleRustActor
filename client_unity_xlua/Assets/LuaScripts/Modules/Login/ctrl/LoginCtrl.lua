@@ -49,8 +49,11 @@ end
 
 --- 结束登录加载状态并通知登录界面恢复交互
 function LoginCtrl.FinishLoading()
+    -- 1. 清除加载标记并隐藏全局等待遮罩
     LoginModel.loading = false
     WaitingManager.Hide()
+
+    -- 2. 广播登录状态变更事件以恢复按钮交互
     EventBus.Emit(EventConst.LoginStateChangedEvent)
 end
 
@@ -141,6 +144,7 @@ end
 
 --- 处理账号登录响应：继续拉取区服列表
 function LoginCtrl._OnMsgAccountLoginResp(_)
+    -- 1. 账号校验通过后请求可用区服列表
     LoginApi.GetSectorList()
 end
 

@@ -31,7 +31,10 @@ const TEXT_MAP: Record<number, string> = {
   [E.GomokuReplayUnavailable]: '棋谱已过期或无权查看',
 }
 
+/** 将服务端协议错误码转换为面向用户的中文提示文案 */
 export function errorText(code: number | null | undefined): string {
+  // 1. 空错误码时直接返回兜底未知错误提示
   if (code == null) return '未知错误'
+  // 2. 优先匹配预设错误码映射表，未命中时回退显示错误码编号
   return TEXT_MAP[code] ?? `错误码 ${code}`
 }

@@ -23,18 +23,24 @@ namespace SimpleRustActor.HotUpdate.Modules.Rank
         public static int MyRank { get; set; }
         public static long MyScore { get; set; }
 
+        /// <summary>重置排行榜类型、条目列表与个人排名信息</summary>
         public static void Reset()
         {
+            // 1. 恢复默认积分榜并清空榜单条目与自身数据
             CurrentRankType = RankType.RankScore;
             EntryList.Clear();
             MyRank = 0;
             MyScore = 0;
         }
 
+        /// <summary>将协议层榜单条目列表转换为视图数据集合</summary>
         public static void SetEntries(IList<RankEntry> rawEntries)
         {
+            // 1. 清空旧榜单缓存并判空保护
             EntryList.Clear();
             if (rawEntries == null) return;
+
+            // 2. 遍历转换每一条排行榜记录并补齐名次与昵称默认值
             for (int i = 0; i < rawEntries.Count; i++)
             {
                 RankEntry e = rawEntries[i];

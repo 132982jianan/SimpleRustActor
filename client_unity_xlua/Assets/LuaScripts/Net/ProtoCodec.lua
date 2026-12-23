@@ -27,11 +27,13 @@ end
 
 --- 将 Lua 表按指定 proto 类型编码为二进制串
 function ProtoCodec.Encode(typeName, data)
+    -- 1. 调用 lua-protobuf 序列化表结构为二进制载荷
     return pb.encode(typeName, data or {})
 end
 
 --- 将二进制串按指定 proto 类型解码为 Lua 表
 function ProtoCodec.Decode(typeName, bytes)
+    -- 1. 调用 lua-protobuf 反序列化二进制载荷为 Lua 表
     return pb.decode(typeName, bytes or "")
 end
 

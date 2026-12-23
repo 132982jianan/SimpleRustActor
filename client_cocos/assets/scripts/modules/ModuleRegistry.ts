@@ -24,6 +24,7 @@ import { ShopModalUI } from './shop/ui/ShopModalUI';
  * 与服务端 server/game/src/modules/mod.rs）。
  */
 export class ModuleRegistry {
+    /** 注册全部 UI 视图并初始化 9 大业务控制器 */
     public static initAll(): void {
         // 1. 注册全部无脚本 UI 预制体对应的 TypeScript 视图类
         UIManager.registerWindow(UIWindowConst.LoginUI, UILayerNameConst.Main, () => new LoginUI());
@@ -48,7 +49,9 @@ export class ModuleRegistry {
         ReplayCtrl.getInstance().init();
     }
 
+    /** 驱动需要逐帧更新的业务模块（时钟与复盘播放） */
     public static tickAll(dt: number): void {
+        // 1. 驱动逻辑时钟与复盘自动播放器的逐帧更新
         ClockCtrl.getInstance().tick(dt);
         ReplayCtrl.getInstance().tick(dt);
     }

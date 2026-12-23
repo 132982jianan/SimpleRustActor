@@ -5,6 +5,7 @@ local FormatUtil = {}
 
 --- 去除字符串首尾空白字符
 function FormatUtil.Trim(str)
+    -- 1. 过滤空值并裁去首尾连续空白
     if not str then return "" end
     return (str:gsub("^%s+", ""):gsub("%s+$", ""))
 end
@@ -22,6 +23,7 @@ end
 
 --- 将带符号数值（如积分增减）格式化为 +N / -N 文本
 function FormatUtil.FormatSignedInt(val)
+    -- 1. 非负数前置加号，负数直接转为字符串输出
     local n = val or 0
     if n >= 0 then
         return "+" .. tostring(n)

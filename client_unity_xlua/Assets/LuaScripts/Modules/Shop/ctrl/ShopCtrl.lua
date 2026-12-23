@@ -54,21 +54,27 @@ end
 
 --- 处理内部会话重置事件：清空商城货架数据
 function ShopCtrl._OnEventSessionReset()
+    -- 1. 复位商城货架数据模型
     ShopModel.Reset()
 end
 
 --- 处理商城货架主动同步推送：刷新货架与今日限购次数
 function ShopCtrl._OnMsgShopShelfPush(push)
+    -- 1. 合并写入最新货架与限购数据
     ShopModel.ApplyShelf(push.shelf)
+
+    -- 2. 广播商城货架更新事件
     EventBus.Emit(EventConst.ShopUpdatedEvent)
 end
 
 --- 处理商城列表响应：成功刷新货架，失败提示错误
 function ShopCtrl._OnMsgShopListResp(resp)
+    -- 1. 校验错误码并在成功时写入货架并广播刷新
     if resp.code == E.ErrOk then
         ShopModel.ApplyShelf(resp.shelf)
         EventBus.Emit(EventConst.ShopUpdatedEvent)
     else
+        -- 2. 拉取失败时弹出服务端错误提示
         ToastManager.Show(ErrorText.Get(resp.code), "error")
     end
 end

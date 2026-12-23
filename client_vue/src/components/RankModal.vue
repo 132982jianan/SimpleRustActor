@@ -5,7 +5,12 @@ import { getRankConfig, getRankConfigList } from '../config/configTables'
 
 const store = useGameStore()
 const rankConfigs = getRankConfigList()
-const activeRankConfig = computed(() => getRankConfig(store.rankType))
+
+/** 获取当前选中排行榜类型对应的配置元数据 */
+const activeRankConfig = computed(() =>
+  // 1. 按当前选中的榜单类型从配置表检索描述信息
+  getRankConfig(store.rankType),
+)
 </script>
 
 <template>

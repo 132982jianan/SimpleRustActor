@@ -33,13 +33,16 @@ namespace SimpleRustActor.HotUpdate.Modules
 
         public static int RegisteredWindowCount => WindowRegistrations.Length;
 
+        /// <summary>注册全部业务窗口并按依赖顺序初始化所有业务模块</summary>
         public static void InitAll()
         {
+            // 1. 依次执行窗口注册委托，向 UIManager 注册全部业务界面与弹窗
             for (int i = 0; i < WindowRegistrations.Length; i++)
             {
                 WindowRegistrations[i]();
             }
 
+            // 2. 按基础服务到业务功能的顺序初始化 9 个模块控制器
             ClockCtrl.Init();
             PlayerCtrl.Init();
             LoginCtrl.Init();
@@ -51,13 +54,17 @@ namespace SimpleRustActor.HotUpdate.Modules
             ReplayCtrl.Init();
         }
 
+        /// <summary>每帧驱动需要轮询的业务模块逻辑</summary>
         public static void TickAll(float dt)
         {
+            // 1. 推进逻辑时钟控制器的帧更新
             ClockCtrl.Tick(dt);
         }
 
+        /// <summary>进入应用初始主界面（登录页）</summary>
         public static void StartEntry()
         {
+            // 1. 切换当前主界面路由至登录界面
             LoginCtrl.SwitchScreen(ScreenConst.Login);
         }
     }

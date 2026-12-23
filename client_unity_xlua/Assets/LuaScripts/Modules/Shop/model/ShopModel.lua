@@ -10,6 +10,7 @@ local ShopModel = {
 
 --- 清空商城货架数据
 function ShopModel.Reset()
+    -- 1. 置空当前逻辑日期与商品列表缓存
     ShopModel.day = ""
     ShopModel.items = {}
 end

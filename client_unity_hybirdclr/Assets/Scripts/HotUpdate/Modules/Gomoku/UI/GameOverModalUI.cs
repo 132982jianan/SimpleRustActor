@@ -17,29 +17,37 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
         private GameObject _rowTemplate;
         private Button _returnLobbyBtn;
 
+        /// <summary>初始化终局结算弹窗控件引用并绑定返回大厅按钮</summary>
         public override void OnInit()
         {
+            // 1. 获取标题、原因、结算表格容器、行模板与返回大厅按钮引用
             _titleText = GetText(UIRefKeyConst.GameOverModal.TitleText);
             _reasonText = GetText(UIRefKeyConst.GameOverModal.ReasonText);
             _tableBody = GetTransform(UIRefKeyConst.GameOverModal.TableBody);
             _rowTemplate = GetGameObject(UIRefKeyConst.GameOverModal.RowTemplate);
             _returnLobbyBtn = GetButton(UIRefKeyConst.GameOverModal.ReturnLobbyBtn);
 
+            // 2. 隐藏明细行模板并绑定返回大厅点击事件
             if (_rowTemplate != null) _rowTemplate.SetActive(false);
 
             AddClickListener(_returnLobbyBtn, GomokuCtrl.ReturnLobby);
         }
 
+        /// <summary>弹窗显示时立即渲染本局终局胜负与结算明细</summary>
         public override void OnShow(object args = null)
         {
+            // 1. 刷新终局结果标题、原因与双方明细行
             RefreshResult();
         }
 
+        /// <summary>根据模型中的终局数据渲染胜负标题、终局原因及双方结算表格</summary>
         private void RefreshResult()
         {
+            // 1. 读取终局数据，若为空则直接返回
             var over = GomokuModel.GameOver;
             if (over == null) return;
 
+            // 2. 结合本方执色判断胜/负/和并更新标题与终局原因文案
             GomokuPieceColor myColor = GomokuModel.GetMyColor();
             if (_titleText != null)
             {
@@ -52,6 +60,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 _reasonText.text = FormatUtil.FormatGameOverReason(over.Reason, GomokuModel.BoardSize);
             }
 
+            // 3. 清理旧行并按结算明细逐行实例化填充昵称、棋色、积分变动与最新资产
             if (_tableBody == null || _rowTemplate == null) return;
             ClearDynamicChildren(_tableBody, _rowTemplate.name);
 

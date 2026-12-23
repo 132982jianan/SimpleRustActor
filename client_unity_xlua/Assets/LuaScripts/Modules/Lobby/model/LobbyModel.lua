@@ -8,6 +8,7 @@ local LobbyModel = {
 
 --- 复位匹配队列状态
 function LobbyModel.Reset()
+    -- 1. 清零匹配标记与队列人数
     LobbyModel.matching = false
     LobbyModel.queueSize = 0
 end

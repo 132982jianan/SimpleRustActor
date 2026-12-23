@@ -28,18 +28,23 @@ namespace SimpleRustActor.HotUpdate.Net
 
         public static bool IsConnected => _connected && WebSocketManager.Instance != null && WebSocketManager.Instance.IsReady;
 
+        /// <summary>初始化协议编解码器并重置路由表、连接态与心跳计时器</summary>
         public static void Init()
         {
+            // 1. 初始化 ProtoCodec 并清空历史协议处理器与连接状态
             ProtoCodec.Init();
             Handlers.Clear();
             _connected = false;
             _heartbeatTimer = 0f;
         }
 
+        /// <summary>每帧累计心跳计时并在到达周期时自动发送 HeartBeatReq</summary>
         public static void Tick(float dt)
         {
+            // 1. 仅在长连接已就绪时累计心跳间隔
             if (!IsConnected) return;
 
+            // 2. 达到心跳周期后重置计时并发送带客户端时间戳的心跳包
             _heartbeatTimer += dt;
             if (_heartbeatTimer >= NetConst.HeartbeatIntervalSeconds)
             {
@@ -51,6 +56,7 @@ namespace SimpleRustActor.HotUpdate.Net
         /// <summary>按泛型协议类型自动推导 MsgId 并注册强类型下行消息监听器</summary>
         public static void AddMsgListener<T>(Action<T> callback) where T : class
         {
+            // 1. 校验回调非空并通过 ProtoMsgRegistry 反查目标类型对应的 MsgId
             if (callback == null) return;
             if (!ProtoMsgRegistry.TryGetMsgId<T>(out MsgId msgId))
             {
@@ -62,6 +68,7 @@ namespace SimpleRustActor.HotUpdate.Net
                 Debug.LogWarning($"[NetClient] 重复注册消息监听器: {msgId}");
             }
 
+            // 2. 将消息目标类型与强类型派发包装委托写入路由表
             Handlers[msgId] = new HandlerEntry
             {
                 MessageType = typeof(T),
@@ -69,11 +76,14 @@ namespace SimpleRustActor.HotUpdate.Net
             };
         }
 
+        /// <summary>连接指定 WebSocket 地址并绑定握手就绪、收包分发与断线广播回调</summary>
         public static void Connect(string wsUrl, Action onConnected)
         {
+            // 1. 重置本地连接态与心跳计时器
             _connected = false;
             _heartbeatTimer = 0f;
 
+            // 2. 委托 WebSocketManager 建连并桥接建连、收包与断线领域事件
             WebSocketManager.Instance.Connect(
                 wsUrl,
                 () =>
@@ -94,19 +104,23 @@ namespace SimpleRustActor.HotUpdate.Net
         /// <summary>按强类型协议实体自动推导 MsgId 编码并发送至服务端</summary>
         public static bool Send<T>(T bodyMessage) where T : class
         {
+            // 1. 校验长连接就绪状态，未就绪时弹出错误提示并拦截发送
             if (!IsConnected)
             {
                 ToastManager.Show("网络连接尚未就绪", ToastKindConst.Error);
                 return false;
             }
 
+            // 2. 编码为外层 ClientMsg 字节数组并交由 WebSocketManager 加密发出
             byte[] raw = ProtoCodec.EncodeClientMsg(bodyMessage);
             WebSocketManager.Instance.SendBytes(raw);
             return true;
         }
 
+        /// <summary>断开当前网络连接并重置本地连接态与心跳计时器</summary>
         public static void Disconnect()
         {
+            // 1. 复位连接状态并通知底层 WebSocketManager 断开释放资源
             _connected = false;
             _heartbeatTimer = 0f;
             if (WebSocketManager.Instance != null)
@@ -115,18 +129,22 @@ namespace SimpleRustActor.HotUpdate.Net
             }
         }
 
+        /// <summary>解包服务端下行明文字节流并按 MsgId 路由给已注册的业务处理器</summary>
         private static void OnRawMessage(byte[] rawBytes)
         {
+            // 1. 拆解顶层 ClientMsg 提取 MsgId 与内层业务消息字节
             if (!ProtoCodec.TryDecodeClientMsg(rawBytes, out MsgId msgId, out byte[] body))
             {
                 return;
             }
 
+            // 2. 查表匹配对应的协议处理器，未监听消息静默忽略
             if (!Handlers.TryGetValue(msgId, out HandlerEntry entry))
             {
                 return;
             }
 
+            // 3. 反序列化为具体强类型实体并安全派发回调
             try
             {
                 object decoded = ProtoCodec.DecodeBody(entry.MessageType, body);

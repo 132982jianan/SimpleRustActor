@@ -46,10 +46,14 @@ export const ThemeColorHexConst = {
     ButtonDisabledBg: '#475569',
 } as const;
 
+/** 将十六进制 RGB 字符串与透明度转换为 Cocos Color 对象 */
 export function hexColor(hex: string, alpha = 255): Color {
+    // 1. 去除可选的前导 '#' 符号
     const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+    // 2. 分别解析红、绿、蓝三个通道的十六进制分量
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
+    // 3. 构造并返回带指定透明度的 Color 实例
     return new Color(r, g, b, alpha);
 }

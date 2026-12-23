@@ -240,8 +240,10 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>将带会话版本号校验的回调投递至主线程执行队列</summary>
         private void EnqueueForVersion(int version, Action action)
         {
+            // 1. 包装版本号检查后入队，避免过期连接回调污染新会话
             _mainThreadQueue.Enqueue(() =>
             {
                 if (_sessionVersion == version)
@@ -270,14 +272,20 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>应用退出时通知基类并主动断开 WebSocket 连接</summary>
         protected override void OnApplicationQuit()
         {
+            // 1. 标记应用退出状态
             base.OnApplicationQuit();
+
+            // 2. 断开底层连接并释放线程与套接字资源
             Disconnect();
         }
 
+        /// <summary>组件销毁时兜底断开 WebSocket 连接</summary>
         private void OnDestroy()
         {
+            // 1. 释放底层连接与后台任务
             Disconnect();
         }
     }

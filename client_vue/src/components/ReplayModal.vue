@@ -8,24 +8,40 @@ const cursor = ref(0)
 const playing = ref(false)
 let timer: number | null = null
 
-const boardSize = computed(() => store.currentReplaySummary?.boardSize || globalConfig.boardSize)
-const gridCoords = computed(() => Array.from({ length: boardSize.value }, (_, i) => i))
+/** 获取当前回放棋谱使用的棋盘尺寸 */
+const boardSize = computed(() =>
+  // 1. 优先读取当前棋谱摘要中的棋盘边长，缺省时回退全局配置
+  store.currentReplaySummary?.boardSize || globalConfig.boardSize,
+)
 
+/** 生成回放棋盘行列网格坐标索引序列 */
+const gridCoords = computed(() =>
+  // 1. 按回放棋盘边长生成从 0 到 boardSize - 1 的坐标数组
+  Array.from({ length: boardSize.value }, (_, i) => i),
+)
+
+/** 根据当前回放步数游标重建棋盘落子状态 */
 const replayBoard = computed(() => {
+  // 1. 初始化全空一维棋盘数组
   const arr = Array(boardSize.value * boardSize.value).fill(0)
+  // 2. 按序重放游标之前的全部落子动作并写入对应棋子颜色
   for (let i = 0; i < cursor.value && i < store.currentReplayActions.length; i++) {
     const a = store.currentReplayActions[i]
     if (a.kind === 1) {
       arr[a.y * boardSize.value + a.x] = a.color
     }
   }
+  // 3. 返回当前游标位置对应的棋盘快照
   return arr
 })
 
+/** 生成当前回放步数对应的中文解说文案 */
 const currentActionText = computed(() => {
+  // 1. 游标在起点时返回开局提示，动作不存在时返回空字符串
   if (cursor.value === 0) return '开局初始棋盘'
   const a = store.currentReplayActions[cursor.value - 1]
   if (!a) return ''
+  // 2. 识别执子方并按动作枚举拼接对应步骤说明
   const side = a.color === 1 ? '黑棋' : '白棋'
   switch (a.kind) {
     case 1:
@@ -43,22 +59,30 @@ const currentActionText = computed(() => {
   }
 })
 
+/** 停止棋谱自动播放并清理播放定时器 */
 function stopPlay() {
+  // 1. 更新播放状态标记为暂停
   playing.value = false
+  // 2. 若存在运行中的播放定时器则清除并置空
   if (timer !== null) {
     clearInterval(timer)
     timer = null
   }
 }
 
+/** 切换棋谱自动播放与暂停状态 */
 function togglePlay() {
+  // 1. 若当前正在播放则立即停止并返回
   if (playing.value) {
     stopPlay()
     return
   }
+  // 2. 若游标已在终局位置则归零从头播放
   if (cursor.value >= store.currentReplayActions.length) cursor.value = 0
+  // 3. 标记播放中并启动每 600 毫秒步进一手的定时器
   playing.value = true
   timer = window.setInterval(() => {
+    // 1. 未到终局时推进游标，到达末尾后自动停止播放
     if (cursor.value < store.currentReplayActions.length) {
       cursor.value++
     } else {
@@ -67,7 +91,9 @@ function togglePlay() {
   }, 600)
 }
 
+/** 将终局毫秒时间戳格式化为北京时间月日时分字符串 */
 function formatTs(ms: number): string {
+  // 1. 按 Asia/Shanghai 时区 24 小时制格式化时间戳
   return new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai',
     month: '2-digit',
@@ -78,14 +104,20 @@ function formatTs(ms: number): string {
   }).format(new Date(ms))
 }
 
+/** 监听当前回放动作列表变化，切换棋谱时自动停播并定位至终局画面 */
 watch(
-  () => store.currentReplayActions,
+  () =>
+    // 1. 追踪当前加载的回放动作序列引用变化
+    store.currentReplayActions,
   () => {
+    // 1. 停止旧棋谱的自动播放定时器
     stopPlay()
+    // 2. 将播放游标移至最后一步以默认预览终局棋面
     cursor.value = store.currentReplayActions.length
   },
 )
 
+/** 组件卸载时清理自动播放定时器 */
 onUnmounted(stopPlay)
 </script>
 

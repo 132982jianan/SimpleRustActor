@@ -14,16 +14,20 @@ namespace SimpleRustActor.AOT.Network
         /// <summary>发起异步 HTTP GET 请求并通过回调返回响应文本或错误信息</summary>
         public void Get(string url, Action<string> onSuccess, Action<string> onError)
         {
+            // 1. 启动 HTTP GET 请求协程
             StartCoroutine(GetCoroutine(url, onSuccess, onError));
         }
 
+        /// <summary>协程执行 UnityWebRequest GET 请求并按结果分发成功或失败回调</summary>
         private IEnumerator GetCoroutine(string url, Action<string> onSuccess, Action<string> onError)
         {
+            // 1. 创建 GET 请求并配置超时与禁用缓存头
             using (var request = UnityWebRequest.Get(url))
             {
                 request.timeout = NetConst.HttpTimeoutSeconds;
                 request.SetRequestHeader(NetConst.HeaderCacheControl, NetConst.HeaderNoStore);
 
+                // 2. 等待请求完成并按响应状态触发成功或错误回调
                 yield return request.SendWebRequest();
 
                 if (request.result == UnityWebRequest.Result.Success)

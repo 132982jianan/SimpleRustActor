@@ -30,12 +30,17 @@ end
 
 --- 按当前结算数据渲染胜负结果与双方结算明细表
 function GameOverModalUI:OnShow()
+    -- 1. 触发结算结果与明细行全量渲染
     self:_RefreshResult()
 end
 
 -- ==================== 内部交互回调与渲染方法 ====================
 
-function GameOverModalUI:_OnReturnLobbyClick() GomokuCtrl.ReturnLobby() end
+--- 响应返回大厅按钮点击
+function GameOverModalUI:_OnReturnLobbyClick()
+    -- 1. 委托控制器清理房间并返回大厅
+    GomokuCtrl.ReturnLobby()
+end
 
 --- 渲染胜负标题、终局原因与双方结算行
 function GameOverModalUI:_RefreshResult()

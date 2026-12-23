@@ -164,14 +164,20 @@ namespace SimpleRustActor
             _luaEnv = null;
         }
 
+        /// <summary>应用退出时安全停机 Lua 虚拟机并执行基类退出逻辑</summary>
         protected override void OnApplicationQuit()
         {
+            // 1. 停机并释放 LuaEnv 与关联委托
             ShutdownLua();
+
+            // 2. 通知基类标记应用退出状态
             base.OnApplicationQuit();
         }
 
+        /// <summary>组件销毁时兜底停机 Lua 虚拟机</summary>
         private void OnDestroy()
         {
+            // 1. 确保 LuaEnv 已安全清理释放
             ShutdownLua();
         }
     }

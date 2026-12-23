@@ -30,7 +30,10 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>按优先级从操作系统字体库创建支持完整中文的动态字体</summary>
         public static Font CreateDynamicChineseFont(int size)
         {
+            // 1. 按候选列表从系统字体创建动态中文字体
             Font font = Font.CreateDynamicFontFromOSFont(UIThemeConst.PreferredChineseFonts, size);
+
+            // 2. 若系统未命中任何候选字体，则回退至 Unity 内置字体
             if (font == null)
             {
                 font = Resources.GetBuiltinResource<Font>(UIThemeConst.BuiltinLegacyFontPath);
@@ -41,10 +44,12 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>遍历 UI 子树并将缺失或默认内置字体替换为中文字体</summary>
         public static void ApplyFallbackFont(GameObject root)
         {
+            // 1. 校验目标根节点与默认中文字体是否可用
             if (root == null) return;
             Font target = DefaultFont;
             if (target == null) return;
 
+            // 2. 扫描子树内全部 Text 组件并替换空字体或无中文字库的默认字体
             var texts = root.GetComponentsInChildren<Text>(true);
             for (int i = 0; i < texts.Length; i++)
             {

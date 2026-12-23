@@ -41,21 +41,31 @@ function RankModalUI:OnInit()
     self:AddEventListener(EventConst.RankUpdatedEvent, self._OnEventRankUpdated)
 end
 
+--- 界面显示时按当前榜单模型刷新页签与排名列表
 function RankModalUI:OnShow()
+    -- 1. 全量刷新当前排行榜视图
     self:_RefreshRank()
 end
 
 -- ==================== 内部事件与交互回调 ====================
 
+--- 响应关闭按钮或遮罩点击
 function RankModalUI:_OnCloseClick()
+    -- 1. 关闭排行榜弹窗
     UIManager.HideWindow(UIWindowConst.RankModalUI)
 end
 
+--- 响应榜单数据更新事件
 function RankModalUI:_OnEventRankUpdated()
+    -- 1. 重绘页签高亮、个人摘要与榜单条目
     self:_RefreshRank()
 end
 
-function RankModalUI:_OnRankTabClick(rankId) RankCtrl.Open(rankId) end
+--- 响应排行榜页签点击
+function RankModalUI:_OnRankTabClick(rankId)
+    -- 1. 切换目标榜型并重新拉取榜单数据
+    RankCtrl.Open(rankId)
+end
 
 -- ==================== 内部视图渲染方法 ====================
 

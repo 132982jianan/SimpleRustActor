@@ -24,8 +24,11 @@ end
 
 --- 展示发起求和的对手昵称
 function DrawOfferModalUI:OnShow()
+    -- 1. 读取求和发起方信息并提取展示昵称
     local from = GomokuModel.incomingDrawFrom
     local nick = from and from.nickname or "对手"
+
+    -- 2. 更新弹窗提示文案
     if self._descText then
         self._descText.text = string.format("%s 请求与您协议和棋，是否同意？", nick)
     end
@@ -33,7 +36,16 @@ end
 
 -- ==================== 内部交互回调 ====================
 
-function DrawOfferModalUI:_OnAcceptClick() GomokuCtrl.RespondDraw(true) end
-function DrawOfferModalUI:_OnRejectClick() GomokuCtrl.RespondDraw(false) end
+--- 响应同意和棋按钮点击
+function DrawOfferModalUI:_OnAcceptClick()
+    -- 1. 委托控制器上行同意和棋回应
+    GomokuCtrl.RespondDraw(true)
+end
+
+--- 响应拒绝和棋按钮点击
+function DrawOfferModalUI:_OnRejectClick()
+    -- 1. 委托控制器上行拒绝和棋回应
+    GomokuCtrl.RespondDraw(false)
+end
 
 return DrawOfferModalUI

@@ -12,6 +12,7 @@ local _text = nil
 
 --- 初始化遮罩挂载父节点
 function WaitingManager.Init(uiRoot)
+    -- 1. 记录全局 UI 根节点供懒加载挂载
     _uiRoot = uiRoot
 end
 
@@ -43,6 +44,7 @@ end
 
 --- 隐藏等待遮罩
 function WaitingManager.Hide()
+    -- 1. 遮罩节点已实例化时将其设为非激活
     if _go then
         _go:SetActive(false)
     end
@@ -50,6 +52,7 @@ end
 
 --- 退出停机时销毁遮罩对象
 function WaitingManager.Destroy()
+    -- 1. 销毁遮罩 GameObject 并置空缓存引用
     if _go then
         CS.UnityEngine.Object.Destroy(_go)
         _go = nil

@@ -38,12 +38,15 @@ end
 
 --- 界面显示时同步按钮交互态
 function LoginUI:OnShow()
+    -- 1. 按当前加载状态刷新登录按钮
     self:_RefreshState()
 end
 
 -- ==================== 内部事件与交互回调 ====================
 
+--- 响应登录状态变更事件
 function LoginUI:_OnEventLoginStateChanged()
+    -- 1. 刷新登录按钮可用态与提示文案
     self:_RefreshState()
 end
 

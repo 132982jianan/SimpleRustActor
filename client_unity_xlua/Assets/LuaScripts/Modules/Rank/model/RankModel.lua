@@ -12,6 +12,7 @@ local RankModel = {
 
 --- 复位排行榜状态
 function RankModel.Reset()
+    -- 1. 重置当前榜型、条目列表与个人排名数据
     RankModel.rankType = ProtoDefs.RankType.RankScore
     RankModel.entries = {}
     RankModel.myRank = 0

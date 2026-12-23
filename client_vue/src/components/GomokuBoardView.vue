@@ -15,28 +15,44 @@ const STAR_POINTS = [
   [11, 11],
 ]
 
-const gridCoords = computed(() => Array.from({ length: store.boardSize }, (_, i) => i))
+/** 生成棋盘行列网格坐标索引序列 */
+const gridCoords = computed(() =>
+  // 1. 按当前棋盘边长生成从 0 到 boardSize - 1 的坐标数组
+  Array.from({ length: store.boardSize }, (_, i) => i),
+)
 
+/** 查询指定棋盘坐标上的棋子颜色（0 表示空位，1 为黑棋，2 为白棋） */
 function stoneAt(x: number, y: number): number {
+  // 1. 将二维坐标映射为一维棋盘数组下标并读取对应棋子状态
   return store.board[y * store.boardSize + x] ?? 0
 }
 
+/** 判断指定棋盘坐标是否为最近一手落子位置 */
 function isLastMove(x: number, y: number): boolean {
+  // 1. 检查最近落子记录是否存在且横纵坐标均匹配
   return !!store.lastMove && store.lastMove.x === x && store.lastMove.y === y
 }
 
+/** 处理棋盘交叉点点击事件并在合法时发起落子 */
 function onCellClick(x: number, y: number) {
+  // 1. 非本方回合或目标点已有棋子时直接忽略点击
   if (!store.isMyTurn || stoneAt(x, y) !== 0) return
+  // 2. 通过全局仓库向服务端提交落子坐标
   store.placeStone(x, y)
 }
 
+/** 提交房间聊天输入框中的消息 */
 function submitChat() {
+  // 1. 过滤纯空白输入
   if (!chatInput.value.trim()) return
+  // 2. 发送房间聊天消息并清空输入框
   store.sendRoomChat(chatInput.value)
   chatInput.value = ''
 }
 
+/** 将服务端终局原因枚举码转换为面向用户的中文说明 */
 function reasonText(reason: number): string {
+  // 1. 按终局原因码匹配对应的胜负或和棋描述文案
   switch (reason) {
     case 1:
       return '五子连珠获胜'
@@ -51,10 +67,15 @@ function reasonText(reason: number): string {
   }
 }
 
+/** 监听房间聊天消息数量变化并自动滚动到底部 */
 watch(
-  () => store.roomChats.length,
+  () =>
+    // 1. 追踪当前房间聊天消息总数变化
+    store.roomChats.length,
   async () => {
+    // 1. 等待最新聊天消息完成 DOM 渲染
     await nextTick()
+    // 2. 将聊天列表滚动条置底以展示最新发言
     if (chatBoxRef.value) {
       chatBoxRef.value.scrollTop = chatBoxRef.value.scrollHeight
     }

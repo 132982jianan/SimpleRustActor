@@ -49,6 +49,7 @@ end
 
 --- 按 replayId 拉取指定对局的完整逐手回放动作
 function ReplayCtrl.LoadReplay(replayId)
+    -- 1. 委托上行接口请求单局回放动作序列
     ReplayApi.PlayReplay(replayId)
 end
 
@@ -56,6 +57,7 @@ end
 
 --- 处理内部会话重置事件：清空历史棋谱缓存
 function ReplayCtrl._OnEventSessionReset()
+    -- 1. 复位回放数据模型
     ReplayModel.Reset()
 end
 

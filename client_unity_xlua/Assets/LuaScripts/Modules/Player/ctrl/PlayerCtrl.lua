@@ -31,13 +31,19 @@ end
 
 --- 覆盖更新玩家档案摘要并通知订阅视图刷新
 function PlayerCtrl.UpdateBrief(protoBrief)
+    -- 1. 解析并写入最新玩家档案模型
     PlayerModel.SetBrief(protoBrief)
+
+    -- 2. 广播玩家信息更新事件
     EventBus.Emit(EventConst.PlayerUpdatedEvent)
 end
 
 --- 增量更新玩家欢乐豆余额并通知订阅视图刷新
 function PlayerCtrl.UpdateBeans(beans)
+    -- 1. 更新内存档案中的欢乐豆字段
     PlayerModel.SetBeans(beans)
+
+    -- 2. 广播玩家信息更新事件
     EventBus.Emit(EventConst.PlayerUpdatedEvent)
 end
 
@@ -45,11 +51,13 @@ end
 
 --- 处理内部会话重置事件：清空当前登录玩家档案
 function PlayerCtrl._OnEventSessionReset()
+    -- 1. 复位玩家数据模型
     PlayerModel.Reset()
 end
 
 --- 处理玩家信息变动推送：更新内存档案并广播刷新
 function PlayerCtrl._OnMsgPlayerInfoPush(push)
+    -- 1. 校验推送包含玩家档案后覆盖更新并广播
     if push.player then
         PlayerCtrl.UpdateBrief(push.player)
     end

@@ -17,6 +17,7 @@ namespace SimpleRustActor
             StartCoroutine(GetCoroutine(url, onSuccess, onError));
         }
 
+        /// <summary>执行 HTTP GET 请求并派发成功或失败回调的协程</summary>
         private IEnumerator GetCoroutine(string url, Action<string> onSuccess, Action<string> onError)
         {
             // 1. 构造带 8 秒超时与 no-store 头的 UnityWebRequest

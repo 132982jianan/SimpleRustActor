@@ -25,6 +25,7 @@ local BORDER_COLORS = {
 
 --- 初始化挂载父节点并复位排序层级
 function ToastManager.Init(uiRoot)
+    -- 1. 绑定 UI 根节点并复位活动提示条与层级计数
     _uiRoot = uiRoot
     _activeToast = nil
     _topOrder = UIOrderConst.Toast
@@ -67,6 +68,7 @@ end
 
 --- 立即销毁当前活动提示条
 function ToastManager.Clear()
+    -- 1. 销毁活动提示条 GameObject 并清空引用
     if _activeToast and _activeToast.go then
         CS.UnityEngine.Object.Destroy(_activeToast.go)
     end
@@ -75,7 +77,10 @@ end
 
 --- 每帧递减停留时间，到期自动清理
 function ToastManager.Tick(dt)
+    -- 1. 无活动提示条时直接跳过
     if not _activeToast then return end
+
+    -- 2. 扣减剩余展示时间并在归零后自动销毁
     _activeToast.remain = _activeToast.remain - dt
     if _activeToast.remain <= 0 then
         ToastManager.Clear()

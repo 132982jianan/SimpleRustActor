@@ -25,6 +25,7 @@ end
 
 --- 每帧驱动所有实现 OnUpdate 的活动窗口（如棋谱自动播放）
 function UIManager.Tick(dt)
+    -- 1. 遍历活动窗口表并派发 OnUpdate 帧回调
     for _, win in pairs(_windows) do
         if win.OnUpdate then
             win:OnUpdate(dt)
@@ -34,6 +35,7 @@ end
 
 --- 注册窗口名称与对应 Lua UI 类
 function UIManager.Register(name, uiClass)
+    -- 1. 写入窗口名称到 UI 类构造器的映射表
     _windowClassRegistry[name] = uiClass
 end
 
@@ -41,13 +43,18 @@ end
 
 --- 分配下一个可用 Canvas sortingOrder
 function UIManager._NextOrder(explicitOrder, isModal)
+    -- 1. 优先使用外部显式指定的渲染层级
     if explicitOrder and explicitOrder > 0 then
         return explicitOrder
     end
+
+    -- 2. 弹窗使用独立模态层级序列递增分配
     if isModal then
         _modalSeqIndex = _modalSeqIndex + 1
         return _modalSeqIndex
     end
+
+    -- 3. 普通主界面使用主层级序列递增分配
     _seqIndex = _seqIndex + 1
     return _seqIndex
 end
@@ -95,11 +102,13 @@ end
 
 --- 以弹窗层级打开指定模态窗口
 function UIManager.ShowModal(name, args, explicitOrder)
+    -- 1. 以模态标记调用 ShowWindow 打开或置顶窗口
     return UIManager.ShowWindow(name, args, explicitOrder, true)
 end
 
 --- 查询当前已打开的窗口实例
 function UIManager.GetWindow(name)
+    -- 1. 按窗口名返回活动窗口表中的实例引用
     return _windows[name]
 end
 

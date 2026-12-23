@@ -10,6 +10,7 @@ namespace SimpleRustActor
         private static T _instance;
         private static bool _applicationQuitting;
 
+        /// <summary>获取全局常驻单例实例</summary>
         public static T Instance
         {
             get
@@ -48,8 +49,10 @@ namespace SimpleRustActor
             }
         }
 
+        /// <summary>应用退出时标记状态，阻止退出阶段再懒创建单例对象</summary>
         protected virtual void OnApplicationQuit()
         {
+            // 1. 置位退出标志
             _applicationQuitting = true;
         }
     }

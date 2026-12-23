@@ -14,14 +14,18 @@ namespace SimpleRustActor.Editor
     {
         public int callbackOrder => 0;
 
+        /// <summary>Unity 构建前置回调：同步全部 Lua、协议与配置表至 StreamingAssets</summary>
         public void OnPreprocessBuild(BuildReport report)
         {
+            // 1. 执行 LuaScripts 到 StreamingAssets 的全量镜像同步
             SyncLuaToStreamingAssets();
         }
 
+        /// <summary>将 Assets/LuaScripts 目录下除 .meta 外的全部文件镜像复制到 StreamingAssets/LuaScripts</summary>
         [MenuItem("Tools/SimpleRustActor/Sync LuaScripts To StreamingAssets")]
         public static void SyncLuaToStreamingAssets()
         {
+            // 1. 校验源脚本目录存在
             string srcDir = Path.Combine(Application.dataPath, "LuaScripts");
             string dstDir = Path.Combine(Application.streamingAssetsPath, "LuaScripts");
 
@@ -31,12 +35,14 @@ namespace SimpleRustActor.Editor
                 return;
             }
 
+            // 2. 清空并重建 StreamingAssets/LuaScripts 目标目录
             if (Directory.Exists(dstDir))
             {
                 Directory.Delete(dstDir, true);
             }
             Directory.CreateDirectory(dstDir);
 
+            // 3. 递归复制全部脚本、协议描述集与 Luban 配置表（过滤 .meta）
             int copied = 0;
             foreach (string file in Directory.GetFiles(srcDir, "*", SearchOption.AllDirectories))
             {
@@ -52,6 +58,7 @@ namespace SimpleRustActor.Editor
                 copied++;
             }
 
+            // 4. 刷新 Unity 资源数据库并输出同步数量
             AssetDatabase.Refresh();
             Debug.Log($"[LuaBuildProcessor] 已同步 {copied} 个 Lua/协议/配置文件至 StreamingAssets/LuaScripts");
         }

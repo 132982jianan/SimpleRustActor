@@ -16,19 +16,26 @@ const P = UINodePathConst.GameOverModal;
  * 五子棋终局结算弹窗（绑定无脚本 GameOverModalUI.prefab）。
  */
 export class GameOverModalUI extends BaseUI {
+    /** 构造终局结算弹窗视图实例 */
     public constructor() {
+        // 1. 绑定终局结算弹窗对应的窗口标识
         super(UIWindowConst.GameOverModalUI);
     }
 
+    /** 初始化返回大厅按钮绑定 */
     protected onInit(): void {
+        // 1. 绑定返回大厅按钮点击回调
         this.bindClick(P.ReturnLobbyBtn, () => GomokuCtrl.getInstance().returnToLobby());
     }
 
+    /** 展示结算弹窗时渲染胜负标题、终局原因与双方结算明细 */
     protected onShow(): void {
+        // 1. 获取终局结算数据，为空则直接跳过渲染
         const result = GomokuModel.getGameOver();
         if (!result) {
             return;
         }
+        // 2. 根据胜方颜色与己方 ID 渲染胜/负/和主标题及对应主题色
         const meId = PlayerModel.getPlayer()?.playerId ?? 0;
         const titleLabel = this.getLabel(P.TitleText);
 
@@ -43,8 +50,10 @@ export class GameOverModalUI extends BaseUI {
             titleLabel.color = hexColor(ThemeColorHexConst.DangerRedLight);
         }
 
+        // 3. 格式化并展示终局原因
         this.getLabel(P.ReasonText).string = FormatUtil.formatGameOverReason(result.reason);
 
+        // 4. 清空旧节点并动态构建每位玩家的积分与金豆变动卡片
         const list = this.findNode(P.DetailsContainer);
         list.removeAllChildren();
 
@@ -91,6 +100,7 @@ export class GameOverModalUI extends BaseUI {
             });
         }
 
+        // 5. 刷新列表布局
         UIFactory.refreshLayout(list);
     }
 }

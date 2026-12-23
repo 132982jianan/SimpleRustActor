@@ -91,6 +91,7 @@ namespace SimpleRustActor
         /// <summary>Editor 专用：清空序列化引用列表</summary>
         public void ClearEntries()
         {
+            // 1. 清空序列化列表并重置运行时查询缓存
             entries.Clear();
             _cache = null;
         }

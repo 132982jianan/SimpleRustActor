@@ -26,18 +26,23 @@ namespace SimpleRustActor.HotUpdate.Modules.Shop
         public static string Day { get; private set; } = string.Empty;
         public static IReadOnlyList<ShopItemViewData> Items => ItemList;
 
+        /// <summary>清空当前逻辑日期与商城货架商品列表</summary>
         public static void Reset()
         {
+            // 1. 重置逻辑日字符串并清空货架商品集合
             Day = string.Empty;
             ItemList.Clear();
         }
 
+        /// <summary>应用服务端下发的货架数据，结合 Luban 配置补全展示字段并排序</summary>
         public static void ApplyShelf(ShopShelf shelf)
         {
+            // 1. 判空保护，更新当前逻辑日期并清空旧商品列表
             if (shelf == null) return;
             Day = shelf.Day ?? string.Empty;
             ItemList.Clear();
 
+            // 2. 遍历服务端商品并结合 Luban 配置兜底名称、价格、豆子与排序权重
             var rawItems = shelf.Items;
             if (rawItems != null)
             {
@@ -60,6 +65,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Shop
                 }
             }
 
+            // 3. 按 SortOrder 升序排序，相同权重时按 ShopId 稳定排序
             ItemList.Sort((a, b) =>
             {
                 int cmp = a.SortOrder.CompareTo(b.SortOrder);

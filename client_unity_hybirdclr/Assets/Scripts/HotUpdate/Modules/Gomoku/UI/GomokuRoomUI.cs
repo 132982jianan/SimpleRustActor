@@ -60,8 +60,10 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
         private readonly List<Button> _cellButtons = new List<Button>();
         private GameObject _redDotGo;
 
+        /// <summary>初始化房间界面控件引用、动态生成棋子精灵并注册操作与领域事件监听</summary>
         public override void OnInit()
         {
+            // 1. 绑定顶部状态栏、操作按钮、双方座位卡、棋盘容器与聊天区控件引用
             _roomTitleText = GetText(UIRefKeyConst.GomokuRoom.RoomTitleText);
             _turnBadgeImg = GetImage(UIRefKeyConst.GomokuRoom.TurnBadgeImg);
             _turnText = GetText(UIRefKeyConst.GomokuRoom.TurnText);
@@ -88,6 +90,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             _chatInput = GetInput(UIRefKeyConst.GomokuRoom.ChatInput);
             _sendChatBtn = GetButton(UIRefKeyConst.GomokuRoom.SendChatBtn);
 
+            // 2. 隐藏聊天行模板并根据全局配置设置聊天标题与最大输入长度
             if (_chatTemplate != null) _chatTemplate.SetActive(false);
 
             var g = ConfigManager.Global;
@@ -96,6 +99,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             if (_chatHeaderText != null) _chatHeaderText.text = $"房间聊天（近 {historyLimit} 条）";
             if (_chatInput != null) _chatInput.characterLimit = maxLen;
 
+            // 3. 运行时生成黑棋、白棋与最新落子红点精灵贴图
             _blackSprite = UIRuntimeHelper.CreateCircleSprite(
                 UIThemeConst.DefaultCircleSpriteSize,
                 UIThemeConst.PieceBlackFillHex,
@@ -112,6 +116,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 UIThemeConst.LastMoveDotBorderHex,
                 UIThemeConst.LastMoveDotBorderPx);
 
+            // 4. 绑定求和、认输、返回大厅、发送聊天按钮及房间/聊天更新事件
             AddClickListener(_offerDrawBtn, GomokuCtrl.OfferDraw);
             AddClickListener(_resignBtn, GomokuCtrl.Resign);
             AddClickListener(_returnLobbyBtn, GomokuCtrl.ReturnLobby);
@@ -122,14 +127,18 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             AddEventListener(EventConst.ChatUpdatedEvent, RefreshChats);
         }
 
+        /// <summary>界面显示时立即同步渲染棋盘状态与房聊列表</summary>
         public override void OnShow(object args = null)
         {
+            // 1. 刷新对局房间与聊天消息视图
             RefreshRoom();
             RefreshChats();
         }
 
+        /// <summary>界面销毁时清理动态棋盘格按钮监听并释放引用列表</summary>
         public override void OnDestroy()
         {
+            // 1. 移除全部动态创建格子的点击事件监听并清空缓存集合
             for (int i = 0; i < _cellButtons.Count; i++)
             {
                 if (_cellButtons[i] != null)
@@ -139,11 +148,15 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             }
             _cellButtons.Clear();
             _stoneImages.Clear();
+
+            // 2. 调用基类销毁逻辑清理通用事件与按钮监听
             base.OnDestroy();
         }
 
+        /// <summary>按座位前缀批量绑定单个玩家座位卡的 UI 控件引用</summary>
         private SeatCardRefs BindSeatCard(string prefix)
         {
+            // 1. 通过前缀拼接各子控件键名并返回座位卡引用结构体
             return new SeatCardRefs
             {
                 Root = GetGameObject(prefix + UIRefKeyConst.GomokuRoom.SeatRootSuffix),
@@ -154,29 +167,37 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             };
         }
 
+        /// <summary>监听聊天输入框结束编辑，按下回车键时快捷发送房聊</summary>
         private void OnChatInputSubmit(string _)
         {
+            // 1. 检测到主键盘或小键盘回车按键时触发发送聊天
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
             {
                 OnSendChatClick();
             }
         }
 
+        /// <summary>响应发送聊天按钮，校验非空后提交房聊并清空输入框</summary>
         private void OnSendChatClick()
         {
+            // 1. 读取并裁剪聊天输入文本，为空则直接忽略
             if (_chatInput == null) return;
             string text = FormatUtil.Trim(_chatInput.text);
             if (string.IsNullOrEmpty(text)) return;
 
+            // 2. 委托聊天控制器发送消息并清空输入框
             ChatCtrl.SendRoomChat(text);
             _chatInput.text = string.Empty;
         }
 
+        /// <summary>按指定棋盘路数按需生成棋盘木纹贴图、可点击交点按钮网格及最新落子红点</summary>
         private void EnsureBoardGrid(int size)
         {
+            // 1. 若已按相同路数构建过完整网格则直接复用
             if (_builtBoardSize == size && _stoneImages.Count == size * size) return;
             _builtBoardSize = size;
 
+            // 2. 生成棋盘网格贴图并清空旧交点子节点与缓存列表
             if (_boardRawImg != null)
             {
                 _boardRawImg.texture = UIRuntimeHelper.CreateGobanTexture(size, UIThemeConst.DefaultGobanTextureSize);
@@ -189,6 +210,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             _cellButtons.Clear();
             if (_cellsLayer == null) return;
 
+            // 3. 计算棋盘像素尺寸、边距、格距及命中区域与棋子直径
             var layerRect = _cellsLayer.GetComponent<RectTransform>();
             _boardPx = layerRect != null && layerRect.rect.width >= 100f ? layerRect.rect.width : GameConst.RoomBoardPixelSize;
             _margin = _boardPx * UIThemeConst.GobanMarginRatio;
@@ -197,6 +219,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             float hitSize = _step * 0.94f;
             float stoneSize = _step * GameConst.StoneSizeFactor;
 
+            // 4. 逐交点创建透明点击按钮与棋子图像节点并绑定落子回调
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -239,6 +262,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 }
             }
 
+            // 5. 创建置于棋子顶层的最新落子红点标记节点（初始隐藏）
             _redDotGo = new GameObject("LastMoveRedDot", typeof(RectTransform), typeof(Image));
             _redDotGo.transform.SetParent(_cellsLayer, false);
             var drt = _redDotGo.GetComponent<RectTransform>();
@@ -252,8 +276,10 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             _redDotGo.SetActive(false);
         }
 
+        /// <summary>全量刷新房间号、回合指示、按钮可用性、双方座位卡、棋盘棋子与最新落子红点</summary>
         private void RefreshRoom()
         {
+            // 1. 更新房间标题、当前回合提示文案、高亮徽标、总手数及操作按钮状态
             if (_roomTitleText != null) _roomTitleText.text = $"房间 #{GomokuModel.RoomId}";
 
             bool isMyTurn = GomokuModel.IsMyTurn();
@@ -287,6 +313,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             if (_resignBtn != null) _resignBtn.interactable = !GomokuModel.Finished;
             if (_returnLobbyBtn != null) _returnLobbyBtn.gameObject.SetActive(GomokuModel.Finished);
 
+            // 2. 遍历渲染双方座位卡的执色图标、当前执手高亮、昵称与在线状态
             long myId = PlayerModel.GetPlayerId();
             Color activeSeatBg = UIThemeConst.Hex(UIThemeConst.AccentAmberHex, 0.25f);
             Color idleSeatBg = UIThemeConst.Hex(UIThemeConst.CardSurfaceHex, 0.92f);
@@ -325,6 +352,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 }
             }
 
+            // 3. 确保棋盘网格已按当前尺寸就绪，并同步每个交点的黑白棋子显示
             int bSize = GomokuModel.BoardSize > 0 ? GomokuModel.BoardSize : GameConst.FallbackBoardSize;
             EnsureBoardGrid(bSize);
 
@@ -353,6 +381,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 }
             }
 
+            // 4. 将最新落子红点定位到最后一手坐标，无落子时隐藏
             if (_redDotGo != null)
             {
                 if (GomokuModel.LastMove != null)
@@ -369,11 +398,14 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
             }
         }
 
+        /// <summary>重建房间聊天消息列表并自动滚动到底部最新一条</summary>
         private void RefreshChats()
         {
+            // 1. 校验聊天容器与模板并清理旧消息行
             if (_chatContent == null || _chatTemplate == null) return;
             ClearDynamicChildren(_chatContent, _chatTemplate.name);
 
+            // 2. 控制空消息提示显隐，遍历聊天模型实例化渲染每条消息
             var chats = ChatModel.Messages;
             if (_chatEmptyText != null) _chatEmptyText.gameObject.SetActive(chats.Count == 0);
 
@@ -391,6 +423,7 @@ namespace SimpleRustActor.HotUpdate.Modules.Gomoku
                 }
             }
 
+            // 3. 将聊天滚动视图定位到底部显示最新消息
             if (_chatScroll != null)
             {
                 UIRuntimeHelper.ScrollToBottom(_chatScroll);

@@ -8,8 +8,10 @@ namespace SimpleRustActor.HotUpdate.Modules.Lobby
         public static bool Matching { get; set; }
         public static int QueueSize { get; set; }
 
+        /// <summary>重置大厅匹配状态与队列人数</summary>
         public static void Reset()
         {
+            // 1. 清空排队标志与队列人数
             Matching = false;
             QueueSize = 0;
         }

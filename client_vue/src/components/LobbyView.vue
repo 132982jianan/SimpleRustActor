@@ -2,7 +2,10 @@
 import { useGameStore } from '../stores/gameStore'
 import { getFreeShopBeans, globalConfig } from '../config/configTables'
 
+/** 初始化大厅展示所需的全局状态与规则配置文案 */
+// 1. 注入全局游戏状态仓库
 const store = useGameStore()
+// 2. 从静态配置表读取免费豆子数及胜负积分增减展示文案
 const freeShopBeans = getFreeShopBeans()
 const winDeltaText = globalConfig.scoreWinDelta >= 0 ? `+${globalConfig.scoreWinDelta}` : `${globalConfig.scoreWinDelta}`
 const loseDeltaText = globalConfig.scoreLoseDelta >= 0 ? `+${globalConfig.scoreLoseDelta}` : `${globalConfig.scoreLoseDelta}`

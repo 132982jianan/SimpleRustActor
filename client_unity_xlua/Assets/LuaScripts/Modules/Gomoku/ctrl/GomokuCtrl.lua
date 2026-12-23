@@ -63,22 +63,28 @@ end
 
 --- 主动发起认输请求
 function GomokuCtrl.Resign()
+    -- 1. 上行认输请求协议
     GomokuApi.Resign()
 end
 
 --- 发起协议求和请求
 function GomokuCtrl.OfferDraw()
+    -- 1. 上行求和请求协议
     GomokuApi.OfferDraw()
 end
 
 --- 回应对手求和请求（accept=true 同意和棋，false 拒绝继续）
 function GomokuCtrl.RespondDraw(accept)
+    -- 1. 上行求和回应协议
     GomokuApi.RespondDraw(accept)
 end
 
 --- 终局后清理房间数据并返回大厅
 function GomokuCtrl.ReturnLobby()
+    -- 1. 复位五子棋房间模型数据
     GomokuModel.Reset()
+
+    -- 2. 切换顶层主页面回大厅
     LoginCtrl.SwitchScreen(ScreenConst.Lobby)
 end
 
@@ -124,6 +130,7 @@ end
 
 --- 处理会话重置事件：清空房间状态数据
 function GomokuCtrl._OnEventSessionReset()
+    -- 1. 复位房间模型全部状态
     GomokuModel.Reset()
 end
 
@@ -211,6 +218,7 @@ end
 
 --- 处理落子响应：校验服务端错误码
 function GomokuCtrl._OnMsgMoveResp(resp)
+    -- 1. 落子失败时弹出服务端错误提示
     if resp.code ~= E.ErrOk then
         ToastManager.Show(ErrorText.Get(resp.code), "error")
     end
@@ -243,6 +251,7 @@ end
 
 --- 处理认输响应：校验错误码
 function GomokuCtrl._OnMsgResignResp(resp)
+    -- 1. 认输请求失败时弹出错误提示
     if resp.code ~= E.ErrOk then
         ToastManager.Show(ErrorText.Get(resp.code), "error")
     end
@@ -278,6 +287,7 @@ end
 
 --- 处理回应求和响应：校验错误码
 function GomokuCtrl._OnMsgDrawRespondResp(resp)
+    -- 1. 回应求和失败时弹出错误提示
     if resp.code ~= E.ErrOk then
         ToastManager.Show(ErrorText.Get(resp.code), "error")
     end

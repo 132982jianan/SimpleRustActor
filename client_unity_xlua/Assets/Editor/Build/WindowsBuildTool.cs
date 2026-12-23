@@ -16,6 +16,7 @@ namespace SimpleRustActor.Editor
     {
         private const string BootScenePath = "Assets/Scenes/Boot.unity";
 
+        /// <summary>执行加密编解码、xLua 虚拟机、lua-protobuf 与 Luban 配置表的核心自检</summary>
         [MenuItem("Tools/SimpleRustActor/Run Core Self-Tests (xLua + pb + Luban + Crypto)")]
         public static void RunCoreSelfTests()
         {
@@ -30,18 +31,24 @@ namespace SimpleRustActor.Editor
             Debug.Log("[SelfTest] ===== 全部核心能力自检通过 =====");
         }
 
+        /// <summary>清理并重新生成全部 xLua 静态桥接包装代码</summary>
         [MenuItem("Tools/SimpleRustActor/Generate XLua Code")]
         public static void GenerateXLuaCode()
         {
+            // 1. 清空历史生成代码并执行全量生成
             CSObjectWrapEditor.Generator.ClearAll();
             CSObjectWrapEditor.Generator.GenAll();
+
+            // 2. 刷新资源数据库并记录日志
             AssetDatabase.Refresh();
             Debug.Log("[WindowsBuildTool] xLua GenAll 完成");
         }
 
+        /// <summary>同步 Lua 脚本并构建 Windows x64 Standalone 可执行客户端</summary>
         [MenuItem("Tools/SimpleRustActor/Build Windows x64 Standalone")]
         public static void BuildWindows64()
         {
+            // 1. 校验启动场景存在并同步 LuaScripts 至 StreamingAssets
             if (!File.Exists(Path.Combine(Directory.GetCurrentDirectory(), BootScenePath)))
             {
                 throw new FileNotFoundException($"缺少启动场景，请先执行 UIPrefabBuilder: {BootScenePath}");
@@ -49,6 +56,7 @@ namespace SimpleRustActor.Editor
 
             LuaBuildProcessor.SyncLuaToStreamingAssets();
 
+            // 2. 清空并重建 Builds/Win64 输出目录
             string buildDir = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "Win64");
             if (Directory.Exists(buildDir))
             {
@@ -56,6 +64,7 @@ namespace SimpleRustActor.Editor
             }
             Directory.CreateDirectory(buildDir);
 
+            // 3. 配置并执行 StandaloneWindows64 构建管线
             string exePath = Path.Combine(buildDir, "SimpleRustActor.exe");
             var options = new BuildPlayerOptions
             {
@@ -71,20 +80,23 @@ namespace SimpleRustActor.Editor
                 throw new Exception($"[WindowsBuildTool] Windows x64 打包失败: {report.summary.result}, errors={report.summary.totalErrors}");
             }
 
+            // 4. 输出打包产物路径与总大小
             Debug.Log($"[WindowsBuildTool] Windows x64 打包成功: {exePath} (size={report.summary.totalSize} bytes)");
         }
 
+        /// <summary>自检 CryptClientCodec 的 RSA-1024 SPKI DER 握手帧与 varint32 前缀编码</summary>
         private static void VerifyCryptCodec()
         {
             using (var codec = new CryptClientCodec())
             {
+                // 1. 生成 RSA-1024 握手帧并校验基础长度
                 byte[] handshakeFrame = codec.CreateHandshakeFrame();
                 if (handshakeFrame == null || handshakeFrame.Length < 100)
                 {
                     throw new Exception("CryptClientCodec 握手帧长度异常");
                 }
 
-                // 解析 varint32 长度并核验 SPKI DER 头部（0x30 ... OID rsaEncryption）
+                // 2. 解析 varint32 长度并核验 SPKI DER 头部（0x30 ... OID rsaEncryption）
                 int offset = 0;
                 int len = 0;
                 int shift = 0;
@@ -100,7 +112,7 @@ namespace SimpleRustActor.Editor
                     throw new Exception("CryptClientCodec SPKI DER varint32 帧头校验失败");
                 }
 
-                // 验证 varint32 编码边界
+                // 3. 验证 varint32 编码边界
                 byte[] sample = Encoding.UTF8.GetBytes("SimpleRustActor-Test");
                 byte[] wrapped = CryptClientCodec.PrependVarint32(sample);
                 if (wrapped.Length != sample.Length + 1 || wrapped[0] != sample.Length)
@@ -111,8 +123,10 @@ namespace SimpleRustActor.Editor
             Debug.Log("[SelfTest] [PASS] CryptClientCodec (RSA-1024 SPKI DER + varint32)");
         }
 
+        /// <summary>自检 xLua 虚拟机、lua-protobuf 编解码（含 64 位整数）、Luban 配置表与全部 Lua 模块加载</summary>
         private static void VerifyLuaRuntimeAndProtoAndLuban()
         {
+            // 1. 创建独立 LuaEnv 并注册 lua-protobuf 内置库与脚本加载器
             string luaRoot = Path.Combine(Application.dataPath, "LuaScripts");
             using (var env = new LuaEnv())
             {
@@ -132,6 +146,7 @@ namespace SimpleRustActor.Editor
                     return null;
                 });
 
+                // 2. 注入 Proto 二进制描述集并执行 Lua 端全链路断言脚本
                 byte[] pbBytes = File.ReadAllBytes(Path.Combine(luaRoot, "Proto", "game_proto.pb.bytes"));
                 env.Global.Set("TEST_PB_BYTES", pbBytes);
 
@@ -205,6 +220,8 @@ namespace SimpleRustActor.Editor
                     assert(FormatUtil.FormatPriceFen(500) == '¥5.00（模拟）', 'FormatPriceFen(500) 异常')
                 ", "CoreSelfTest");
             }
+
+            // 3. 输出自检通过日志
             Debug.Log("[SelfTest] [PASS] xLua (Lua 5.3) + lua-protobuf + Luban Lua 配置表闭环");
         }
     }

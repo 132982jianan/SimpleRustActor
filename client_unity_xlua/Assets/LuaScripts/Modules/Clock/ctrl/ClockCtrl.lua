@@ -52,6 +52,7 @@ end
 
 --- 处理心跳响应消息：同步服务端逻辑时间戳
 function ClockCtrl._OnMsgHeartBeatResp(resp)
+    -- 1. 使用心跳返回的服务端时间戳校准本地逻辑时钟
     ClockCtrl.Sync(resp.serverTime)
 end
 

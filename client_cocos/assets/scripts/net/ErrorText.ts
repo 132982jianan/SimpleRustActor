@@ -3,13 +3,13 @@ import { proto } from '../proto/game_proto';
 
 const E = proto.ErrorCode;
 
-/**
- * 协议 ErrorCode -> 中文可读提示（动态接入 Luban TbGlobalConfig.chatMaxContentLen）。
- */
+/** 将协议 ErrorCode 枚举映射为面向用户的中文可读提示文案 */
 export function resolveErrorText(code: number | null | undefined): string {
+    // 1. 空值错误码直接兜底为未知错误
     if (code === null || code === undefined) {
         return '未知错误';
     }
+    // 2. 按协议错误码枚举返回对应的中文提示（聊天字数上限动态取自 Luban 配置）
     switch (code) {
         case E.ErrOk:
             return '成功';

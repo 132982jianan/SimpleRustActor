@@ -37,11 +37,13 @@ end
 
 --- 发起五子棋快速匹配请求
 function LobbyCtrl.StartMatch()
+    -- 1. 委托上行接口发送开始匹配请求
     LobbyApi.StartMatch()
 end
 
 --- 发起取消匹配并退豆请求
 function LobbyCtrl.CancelMatch()
+    -- 1. 委托上行接口发送取消匹配请求
     LobbyApi.CancelMatch()
 end
 
@@ -49,6 +51,7 @@ end
 
 --- 处理内部会话重置事件：复位匹配排队状态
 function LobbyCtrl._OnEventSessionReset()
+    -- 1. 清空大厅匹配队列模型状态
     LobbyModel.Reset()
 end
 

@@ -20,14 +20,17 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>返回当前 UTC 毫秒时间戳</summary>
         public static long NowUnixMs()
         {
+            // 1. 获取当前 UTC 时间并转换为 Unix 毫秒时间戳
             return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         /// <summary>按固定 Asia/Shanghai (UTC+8) 时区格式化毫秒时间戳</summary>
         public static string FormatShanghaiTime(long epochMs, string format = null)
         {
+            // 1. 非法时间戳返回统一占位文案
             if (epochMs <= 0) return TimeConst.InvalidTimePlaceholder;
 
+            // 2. 转换至 UTC+8 时区并按目标格式串输出
             var dt = DateTimeOffset.FromUnixTimeMilliseconds(epochMs).ToOffset(ShanghaiOffset);
             return dt.ToString(string.IsNullOrEmpty(format) ? TimeConst.DateTimeFormat : format);
         }
@@ -35,8 +38,10 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>使用 Newtonsoft.Json 解析 Portal /game 返回的 JSON 并拼装 WebSocket 地址</summary>
         public static string ParsePortalGameWsUrl(string json)
         {
+            // 1. 拦截空白响应文本
             if (string.IsNullOrWhiteSpace(json)) return string.Empty;
 
+            // 2. 解析 JSON 中的 ip 与 port 字段，兼容 IPv6 方括号并拼接 ws:// 地址
             try
             {
                 JObject obj = JObject.Parse(json);
@@ -60,6 +65,7 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>刷新布局并将 ScrollRect 滚动到底部</summary>
         public static void ScrollToBottom(ScrollRect scrollRect)
         {
+            // 1. 校验滚动组件非空并强制刷新画布与内容布局
             if (scrollRect == null) return;
 
             Canvas.ForceUpdateCanvases();
@@ -67,23 +73,30 @@ namespace SimpleRustActor.AOT.Core
             {
                 LayoutRebuilder.ForceRebuildLayoutImmediate(scrollRect.content);
             }
+
+            // 2. 将纵向归一化滚动位置置零以滚动至最底部
             scrollRect.verticalNormalizedPosition = 0f;
         }
 
         /// <summary>强制刷新指定 RectTransform 布局</summary>
         public static void ForceRebuildLayout(RectTransform rect)
         {
+            // 1. 校验非空并立即重建目标节点布局
             if (rect == null) return;
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
         }
 
+        /// <summary>读取 PlayerPrefs 中持久化的字符串配置</summary>
         public static string GetPref(string key, string defaultValue = "")
         {
+            // 1. 读取指定键名对应的字符串并兜底空串默认值
             return PlayerPrefs.GetString(key, defaultValue ?? string.Empty);
         }
 
+        /// <summary>写入字符串配置至 PlayerPrefs 并立即落盘保存</summary>
         public static void SetPref(string key, string value)
         {
+            // 1. 写入字符串键值并调用 Save 持久化到磁盘
             PlayerPrefs.SetString(key, value ?? string.Empty);
             PlayerPrefs.Save();
         }
@@ -91,6 +104,7 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>程序化生成抗锯齿五子棋木纹棋盘纹理（全部颜色与比例取自 UIThemeConst）</summary>
         public static Texture2D CreateGobanTexture(int boardSize, int texSize = UIThemeConst.DefaultGobanTextureSize)
         {
+            // 1. 规范化棋盘路数与纹理分辨率，命中缓存则直接复用
             if (boardSize < UIThemeConst.MinBoardSize) boardSize = UIThemeConst.DefaultBoardSize;
             if (texSize < UIThemeConst.MinGobanTextureSize) texSize = UIThemeConst.DefaultGobanTextureSize;
 
@@ -100,6 +114,7 @@ namespace SimpleRustActor.AOT.Core
                 return cached;
             }
 
+            // 2. 初始化像素缓冲、填充木纹底色与外框边线
             var tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
@@ -126,6 +141,7 @@ namespace SimpleRustActor.AOT.Core
                 }
             }
 
+            // 3. 按棋盘边距与步长绘制全部纵横网格线
             float margin = texSize * UIThemeConst.GobanMarginRatio;
             float span = texSize - margin * 2f;
             float step = span / (boardSize - 1);
@@ -150,6 +166,7 @@ namespace SimpleRustActor.AOT.Core
                 }
             }
 
+            // 4. 计算天元与星位坐标并绘制实心星位圆点
             var stars = new List<Vector2Int>();
             if (boardSize == UIThemeConst.DefaultBoardSize)
             {
@@ -181,6 +198,7 @@ namespace SimpleRustActor.AOT.Core
                 }
             }
 
+            // 5. 上传像素至 GPU 纹理、写入缓存并返回
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
             GobanTexCache[key] = tex;
@@ -190,6 +208,7 @@ namespace SimpleRustActor.AOT.Core
         /// <summary>程序化生成抗锯齿圆形 Sprite（用于黑子、白子与最新落子红点）</summary>
         public static Sprite CreateCircleSprite(int size, string fillHex, string borderHex, float borderPx)
         {
+            // 1. 规范化尺寸并尝试从 SpriteCache 命中缓存
             if (size < UIThemeConst.MinCircleSpriteSize) size = UIThemeConst.DefaultCircleSpriteSize;
             string key = $"circle_{size}_{fillHex}_{borderHex}_{borderPx:F1}";
             if (SpriteCache.TryGetValue(key, out Sprite cached) && cached != null)
@@ -197,6 +216,7 @@ namespace SimpleRustActor.AOT.Core
                 return cached;
             }
 
+            // 2. 解析填充色与边框色，逐像素按距圆心距离计算填充、描边与 1px 边缘抗锯齿
             Color fillColor = UIThemeConst.Hex(fillHex);
             Color borderColor = UIThemeConst.Hex(borderHex);
 
@@ -240,6 +260,7 @@ namespace SimpleRustActor.AOT.Core
                 }
             }
 
+            // 3. 应用纹理像素、构建 Sprite 并写入缓存返回
             tex.SetPixels(pixels);
             tex.Apply(false, false);
 

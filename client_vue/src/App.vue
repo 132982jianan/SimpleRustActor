@@ -7,6 +7,8 @@ import ShopModal from './components/ShopModal.vue'
 import RankModal from './components/RankModal.vue'
 import ReplayModal from './components/ReplayModal.vue'
 
+/** 注入全局游戏状态仓库以驱动顶层页面切换、业务弹窗与全局提示 */
+// 1. 获取全局 Pinia 游戏状态仓库实例
 const store = useGameStore()
 </script>
 

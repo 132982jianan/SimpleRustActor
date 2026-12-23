@@ -87,6 +87,7 @@ namespace SimpleRustActor.Editor
         /// <summary>加载可序列化至 Prefab 的持久化中文字体资产（基于 OS 动态字体回退，保证 Editor/Prefab 预览与运行时一致）</summary>
         private static Font LoadOrConfigureUiFontAsset()
         {
+            // 1. 校正字体导入器配置为动态系统字体回退并按需重新导入
             var importer = AssetImporter.GetAtPath(DefaultFontAssetPath) as TrueTypeFontImporter;
             if (importer != null)
             {
@@ -112,19 +113,25 @@ namespace SimpleRustActor.Editor
                 }
             }
 
+            // 2. 优先返回持久化字体资产
             Font assetFont = AssetDatabase.LoadAssetAtPath<Font>(DefaultFontAssetPath);
             if (assetFont != null)
             {
                 return assetFont;
             }
 
+            // 3. 缺失时记录警告并回退 Unity 内置字体
             Debug.LogWarning($"[UIPrefabBuilder] 未找到持久化字体资产 {DefaultFontAssetPath}，回退使用 Unity 内置 LegacyRuntime.ttf");
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        /// <summary>逐项比较两个字体名称数组是否完全一致</summary>
         private static bool FontNamesEqual(string[] actual, string[] expected)
         {
+            // 1. 校验空引用与数组长度
             if (actual == null || expected == null || actual.Length != expected.Length) return false;
+
+            // 2. 逐元素比对字体名是否一致
             for (int i = 0; i < actual.Length; i++)
             {
                 if (actual[i] != expected[i]) return false;
@@ -132,15 +139,18 @@ namespace SimpleRustActor.Editor
             return true;
         }
 
+        /// <summary>一键重建 Boot 启动场景与全部 10 个 UI Prefab</summary>
         [MenuItem("Tools/SimpleRustActor/Rebuild Boot Scene & All UI Prefabs")]
         public static void BuildAll()
         {
+            // 1. 确保输出目录存在并清空静态缓存资源引用
             EnsureDir(ResourcesDir);
             EnsureDir(ScenesDir);
             _font = null;
             _roundedRectSprite = null;
             _roundedPillSprite = null;
 
+            // 2. 依次构建全部 10 个 UI Prefab 与 Boot.unity 启动场景
             BuildLoginUI();
             BuildLobbyUI();
             BuildGomokuRoomUI();
@@ -153,20 +163,29 @@ namespace SimpleRustActor.Editor
             BuildWaitingUI();
             BuildBootScene();
 
+            // 3. 落盘资产数据库并刷新编辑器视图
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[UIPrefabBuilder] Boot.unity 与全部 10 个 UI Prefab（含 UIReferenceCollector）生成完毕！");
         }
 
+        /// <summary>依次执行 UI 重建、xLua 静态代码生成与核心自检</summary>
         public static void BuildAllAndGenXLua()
         {
+            // 1. 重建启动场景与全部 UI Prefab
             BuildAll();
+
+            // 2. 重新生成 xLua 静态绑定代码
             WindowsBuildTool.GenerateXLuaCode();
+
+            // 3. 运行核心能力自检验证闭环
             WindowsBuildTool.RunCoreSelfTests();
         }
 
+        /// <summary>生成包含主相机、EventSystem 与 Main 入口节点的 Boot.unity 场景并写入 BuildSettings</summary>
         private static void BuildBootScene()
         {
+            // 1. 创建空白场景并配置正交主相机
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var camGo = new GameObject("Main Camera");
@@ -177,6 +196,7 @@ namespace SimpleRustActor.Editor
             cam.tag = "MainCamera";
             camGo.AddComponent<AudioListener>();
 
+            // 2. 创建 UGUI EventSystem 与客户端启动根节点 Main
             var esGo = new GameObject("EventSystem");
             esGo.AddComponent<EventSystem>();
             esGo.AddComponent<StandaloneInputModule>();
@@ -184,6 +204,7 @@ namespace SimpleRustActor.Editor
             var mainGo = new GameObject("Main");
             mainGo.AddComponent<Main>();
 
+            // 3. 保存 Boot.unity 并注册为唯一构建入口场景
             string scenePath = $"{ScenesDir}/Boot.unity";
             EditorSceneManager.SaveScene(scene, scenePath);
             EditorBuildSettings.scenes = new[]
@@ -194,8 +215,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 1. LoginUI ====================
 
+        /// <summary>构建登录界面 LoginUI.prefab 并注册控件引用</summary>
         private static void BuildLoginUI()
         {
+            // 1. 创建全屏窗口根节点与登录居中卡片容器
             GameObject root = CreateWindowRoot("LoginUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBgDeep);
 
@@ -209,6 +232,7 @@ namespace SimpleRustActor.Editor
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
+            // 2. 构建顶部徽章、主标题与副标题说明
             RectTransform badgeRow = CreateRect(card, "BadgeRow", new Vector2(0, 28));
             AddLayoutElement(badgeRow.gameObject, 28);
             var badgeHlg = badgeRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -229,6 +253,7 @@ namespace SimpleRustActor.Editor
             sub.horizontalOverflow = HorizontalWrapMode.Overflow;
             AddLayoutElement(sub.gameObject, 22);
 
+            // 3. 构建账号输入区、Portal 地址输入区与登录提交按钮
             var topGap = CreateRect(card, "TopGap", Vector2.zero);
             AddLayoutElement(topGap.gameObject, 4);
 
@@ -245,6 +270,7 @@ namespace SimpleRustActor.Editor
             Button loginBtn = CreateButton(card, "LoginBtn", "进入 1服 棋亭", ColGold, ColTextDark, 48, 16, true, out Text loginBtnText);
             AddLayoutElement(loginBtn.gameObject, 48);
 
+            // 4. 绑定语义引用并保存为 Prefab
             refs.SetEntry("SubTitleText", sub);
             refs.SetEntry("AccountInput", accInput);
             refs.SetEntry("PortalInput", portalInput);
@@ -254,8 +280,10 @@ namespace SimpleRustActor.Editor
             SavePrefab(root, "LoginUI");
         }
 
+        /// <summary>创建带顶部标签文本的垂直表单字段分组容器</summary>
         private static RectTransform CreateFieldGroup(Transform parent, string groupName, string labelName, string labelContent, out Text labelText)
         {
+            // 1. 创建字段分组容器并挂载垂直布局组件
             RectTransform group = CreateRect(parent, groupName, new Vector2(0, 68));
             AddLayoutElement(group.gameObject, 68);
             var gVlg = group.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -265,6 +293,7 @@ namespace SimpleRustActor.Editor
             gVlg.childForceExpandWidth = true;
             gVlg.childForceExpandHeight = false;
 
+            // 2. 创建字段标签文本并返回分组节点
             labelText = CreateText(group, labelName, labelContent, 13, ColTextSecondary, TextAnchor.MiddleLeft, false);
             labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
             AddLayoutElement(labelText.gameObject, 20);
@@ -273,8 +302,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 2. LobbyUI ====================
 
+        /// <summary>构建主大厅界面 LobbyUI.prefab 并注册顶栏、匹配卡与功能入口引用</summary>
         private static void BuildLobbyUI()
         {
+            // 1. 创建全屏窗口根节点与顶部导航栏（区服、逻辑时钟、玩家资产与退出按钮）
             GameObject root = CreateWindowRoot("LobbyUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBgDeep);
 
@@ -296,6 +327,7 @@ namespace SimpleRustActor.Editor
             Button logoutBtn = CreateButton(right, "LogoutBtn", "退出", ColGhostBtn, ColTextPrimary, 34, 14, true, out _);
             AddLayoutElement(logoutBtn.gameObject, 34, 72, 34, 72);
 
+            // 2. 构建居中主内容容器与快速匹配主视觉卡片（含匹配中队列条）
             RectTransform body = CreateRect(cover, "Body", Vector2.zero);
             body.anchorMin = new Vector2(0.5f, 0.5f);
             body.anchorMax = new Vector2(0.5f, 0.5f);
@@ -350,6 +382,7 @@ namespace SimpleRustActor.Editor
             AddLayoutElement(cancelBtn.gameObject, 36, 152, 36, 152);
             matchingBox.gameObject.SetActive(false);
 
+            // 3. 构建底部商城、排行榜、棋谱回放三张快捷功能卡片
             RectTransform quickGrid = CreateRect(body, "QuickGrid", new Vector2(960, 170));
             AddLayoutElement(quickGrid.gameObject, 170);
             var qHlg = quickGrid.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -363,6 +396,7 @@ namespace SimpleRustActor.Editor
             Button rankBtn = CreateFeatureCard(quickGrid, "RankCardBtn", "[榜单]", "双维度排行榜", "Redis ZSet 积分榜 / 豆子榜", out _, out _);
             Button replayBtn = CreateFeatureCard(quickGrid, "ReplayCardBtn", "[棋谱]", "72 小时棋谱回放", "复盘近 72 逻辑小时终局对弈", out Text replayTitle, out Text replaySub);
 
+            // 4. 注册全部语义引用并保存 Prefab
             refs.SetEntry("SectorText", sectorText);
             refs.SetEntry("ClockText", clockText);
             refs.SetEntry("NicknameText", nickVal);
@@ -388,8 +422,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 3. GomokuRoomUI ====================
 
+        /// <summary>构建五子棋对局房间界面 GomokuRoomUI.prefab（含顶栏、棋盘舞台与右侧聊天面板）</summary>
         private static void BuildGomokuRoomUI()
         {
+            // 1. 创建窗口根节点与房间顶栏（房号、回合徽章、手数与求和/认输/返回按钮）
             GameObject root = CreateWindowRoot("GomokuRoomUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBgDeep);
 
@@ -412,6 +448,7 @@ namespace SimpleRustActor.Editor
             AddLayoutElement(backBtn.gameObject, 36, 110, 36, 110);
             backBtn.gameObject.SetActive(false);
 
+            // 2. 构建左侧对弈主舞台（双方座位卡 + 棋盘纹理层 + 落子点击格层）
             RectTransform mainArea = CreateRect(cover, "MainArea", Vector2.zero);
             mainArea.anchorMin = new Vector2(0, 0);
             mainArea.anchorMax = new Vector2(1, 1);
@@ -455,6 +492,7 @@ namespace SimpleRustActor.Editor
             RectTransform cellsLayer = CreateRect(gobanFrame, "CellsLayer", Vector2.zero);
             StretchFull(cellsLayer, 4);
 
+            // 3. 构建右侧房间聊天侧栏（消息滚动列表、消息项模板、空态文案与发送输入条）
             RectTransform chatPanel = CreatePanel(mainArea, "ChatPanel", ColCard, Vector2.zero);
             chatPanel.anchorMin = new Vector2(1, 0);
             chatPanel.anchorMax = new Vector2(1, 1);
@@ -508,6 +546,7 @@ namespace SimpleRustActor.Editor
             Button sendBtn = CreateButton(inputRow, "SendChatBtn", "发送", ColGold, ColTextDark, 36, 14, true, out _);
             AddLayoutElement(sendBtn.gameObject, 36, 72, 36, 72);
 
+            // 4. 注册全部语义引用并保存 Prefab
             refs.SetEntry("RoomTitleText", roomTitle);
             refs.SetEntry("TurnBadgeImg", turnBadge.GetComponent<Image>());
             refs.SetEntry("TurnText", turnText);
@@ -530,8 +569,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 4. DrawOfferModalUI ====================
 
+        /// <summary>构建对手求和确认弹窗 DrawOfferModalUI.prefab</summary>
         private static void BuildDrawOfferModalUI()
         {
+            // 1. 创建遮罩背景与弹窗主体容器
             GameObject root = CreateWindowRoot("DrawOfferModalUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBackdrop);
 
@@ -545,6 +586,7 @@ namespace SimpleRustActor.Editor
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
+            // 2. 构建标题、提示说明与同意/拒绝按钮组
             Text title = CreateText(dlg, "TitleText", "对手发起求和", 22, ColGoldLight, TextAnchor.MiddleCenter, true);
             AddLayoutElement(title.gameObject, 32);
 
@@ -566,6 +608,7 @@ namespace SimpleRustActor.Editor
             Button rejectBtn = CreateButton(actions, "RejectBtn", "拒绝继续", ColGhostBtn, ColTextPrimary, 42, 15, true, out _);
             AddLayoutElement(rejectBtn.gameObject, 42, 140, 42, 140);
 
+            // 3. 注册语义引用并保存 Prefab
             refs.SetEntry("DescText", desc);
             refs.SetEntry("AcceptBtn", acceptBtn);
             refs.SetEntry("RejectBtn", rejectBtn);
@@ -575,8 +618,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 5. GameOverModalUI ====================
 
+        /// <summary>构建终局结算弹窗 GameOverModalUI.prefab（含结算表头、行模板与返回大厅按钮）</summary>
         private static void BuildGameOverModalUI()
         {
+            // 1. 创建遮罩背景、结算弹窗框架与标题原因区
             GameObject root = CreateWindowRoot("GameOverModalUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, ColBackdrop);
 
@@ -596,6 +641,7 @@ namespace SimpleRustActor.Editor
             Text reason = CreateText(dlg, "ReasonText", "五子连珠获胜", 15, ColTextSecondary, TextAnchor.MiddleCenter, false);
             AddLayoutElement(reason.gameObject, 24);
 
+            // 2. 构建双方结算表头、行容器与带独立收集器的行模板
             RectTransform header = CreatePanel(dlg, "TableHeader", ColTopBar, new Vector2(0, 34));
             AddLayoutElement(header.gameObject, 34);
             var hHlg = header.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -633,6 +679,7 @@ namespace SimpleRustActor.Editor
             rowRefs.SetEntry("NewBeansText", CreateText(rowTpl, "NewBeansText", "950", 15, ColGoldLight, TextAnchor.MiddleCenter, false));
             rowTpl.gameObject.SetActive(false);
 
+            // 3. 构建底部返回大厅按钮、注册引用并保存 Prefab
             RectTransform actions = CreateRect(dlg, "Actions", new Vector2(0, 46));
             AddLayoutElement(actions.gameObject, 46);
             var aHlg = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -655,8 +702,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 6. ShopModalUI ====================
 
+        /// <summary>构建商城弹窗 ShopModalUI.prefab（含两列商品网格与卡片模板）</summary>
         private static void BuildShopModalUI()
         {
+            // 1. 创建可点击关闭的遮罩、弹窗容器与标题栏
             GameObject root = CreateWindowRoot("ShopModalUI", out RectTransform cover, out UIReferenceCollector refs);
             Button backdropBtn = CreateBackdropButton(cover);
 
@@ -665,6 +714,7 @@ namespace SimpleRustActor.Editor
 
             CreateModalHeader(dlg, "棋亭商城 · 逻辑日 --", out Text titleText, out Button closeBtn);
 
+            // 2. 构建两列商品网格与带独立收集器的商品卡片模板
             RectTransform grid = CreateRect(dlg, "ShopGrid", Vector2.zero);
             grid.anchorMin = new Vector2(0, 0);
             grid.anchorMax = new Vector2(1, 1);
@@ -712,6 +762,7 @@ namespace SimpleRustActor.Editor
             cardRefs.SetEntry("BuyBtnText", buyBtnText);
             card.gameObject.SetActive(false);
 
+            // 3. 注册语义引用并保存 Prefab
             refs.SetEntry("BackdropBtn", backdropBtn);
             refs.SetEntry("TitleText", titleText);
             refs.SetEntry("CloseBtn", closeBtn);
@@ -723,8 +774,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 7. RankModalUI ====================
 
+        /// <summary>构建全服排行榜弹窗 RankModalUI.prefab（含页签栏、本人排名条与滚动榜单）</summary>
         private static void BuildRankModalUI()
         {
+            // 1. 创建遮罩、弹窗容器、标题栏与榜单切换页签模板
             GameObject root = CreateWindowRoot("RankModalUI", out RectTransform cover, out UIReferenceCollector refs);
             Button backdropBtn = CreateBackdropButton(cover);
 
@@ -750,6 +803,7 @@ namespace SimpleRustActor.Editor
             tabRefs.SetEntry("Text", tabTplText);
             tabTpl.gameObject.SetActive(false);
 
+            // 2. 构建本人排名信息条与排行榜表头
             RectTransform selfBar = CreatePanel(dlg, "SelfBar", ColInputBg, Vector2.zero);
             selfBar.anchorMin = new Vector2(0, 1);
             selfBar.anchorMax = new Vector2(1, 1);
@@ -774,6 +828,7 @@ namespace SimpleRustActor.Editor
             CreateText(th, "NameCol", "棋手", 14, ColTextMuted, TextAnchor.MiddleLeft, true);
             Text valueColText = CreateText(th, "ValueColText", "竞技积分", 14, ColTextMuted, TextAnchor.MiddleRight, true);
 
+            // 3. 构建榜单滚动区域、行模板与空数据提示文案
             ScrollRect rankScroll = CreateVerticalScroll(dlg, "RankScroll", new Vector2(24, 20), new Vector2(-24, -156), 6);
             RectTransform rowTpl = CreatePanel(rankScroll.content, "RowTemplate", ColChip, new Vector2(0, 38));
             AddLayoutElement(rowTpl.gameObject, 38);
@@ -795,6 +850,7 @@ namespace SimpleRustActor.Editor
             emptyTxt.rectTransform.offsetMin = new Vector2(24, 20);
             emptyTxt.rectTransform.offsetMax = new Vector2(-24, -156);
 
+            // 4. 注册全部语义引用并保存 Prefab
             refs.SetEntry("BackdropBtn", backdropBtn);
             refs.SetEntry("CloseBtn", closeBtn);
             refs.SetEntry("TabBar", tabBar);
@@ -810,8 +866,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 8. ReplayModalUI ====================
 
+        /// <summary>构建 72 逻辑小时棋谱回放弹窗 ReplayModalUI.prefab（含左侧列表与右侧复盘棋盘）</summary>
         private static void BuildReplayModalUI()
         {
+            // 1. 创建遮罩、弹窗容器、标题栏与双栏内容区
             GameObject root = CreateWindowRoot("ReplayModalUI", out RectTransform cover, out UIReferenceCollector refs);
             Button backdropBtn = CreateBackdropButton(cover);
 
@@ -826,6 +884,7 @@ namespace SimpleRustActor.Editor
             body.offsetMin = new Vector2(20, 20);
             body.offsetMax = new Vector2(-20, -68);
 
+            // 2. 构建左侧棋谱滚动列表、列表项模板与空态文案
             RectTransform leftPane = CreatePanel(body, "LeftPane", ColInputBg, Vector2.zero);
             leftPane.anchorMin = new Vector2(0, 0);
             leftPane.anchorMax = new Vector2(0, 1);
@@ -859,6 +918,7 @@ namespace SimpleRustActor.Editor
             listEmpty.raycastTarget = false;
             StretchFull(listEmpty.rectTransform, 12);
 
+            // 3. 构建右侧复盘棋盘视图、步数说明与播放控制栏
             RectTransform rightPane = CreatePanel(body, "RightPane", ColInputBg, Vector2.zero);
             rightPane.anchorMin = new Vector2(0, 0);
             rightPane.anchorMax = new Vector2(1, 1);
@@ -915,6 +975,7 @@ namespace SimpleRustActor.Editor
 
             viewerRoot.gameObject.SetActive(false);
 
+            // 4. 注册全部语义引用并保存 Prefab
             refs.SetEntry("BackdropBtn", backdropBtn);
             refs.SetEntry("TitleText", titleText);
             refs.SetEntry("CloseBtn", closeBtn);
@@ -938,12 +999,15 @@ namespace SimpleRustActor.Editor
 
         // ==================== 9. ToastUI ====================
 
+        /// <summary>构建非阻塞顶部提示条 ToastUI.prefab</summary>
         private static void BuildToastUI()
         {
+            // 1. 创建窗口根节点并移除 GraphicRaycaster 避免拦截点击事件
             GameObject root = CreateWindowRoot("ToastUI", out RectTransform cover, out UIReferenceCollector refs);
             var raycaster = root.GetComponent<GraphicRaycaster>();
             if (raycaster != null) Object.DestroyImmediate(raycaster);
 
+            // 2. 构建顶部居中提示卡片、左侧强调色条与正文文本
             RectTransform card = CreatePanel(cover, "ToastCard", ColCard, new Vector2(560, 46));
             AddOutline(card.gameObject, new Color(1f, 1f, 1f, 0.14f), 1f);
             card.anchorMin = new Vector2(0.5f, 1);
@@ -965,6 +1029,7 @@ namespace SimpleRustActor.Editor
             Text msg = CreateText(card, "MessageText", "提示消息", 15, ColTextPrimary, TextAnchor.MiddleCenter, true, 16);
             msg.raycastTarget = false;
 
+            // 3. 注册语义引用并保存 Prefab
             refs.SetEntry("CardBg", cardImg);
             refs.SetEntry("AccentImg", accentImg);
             refs.SetEntry("MessageText", msg);
@@ -974,8 +1039,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 10. WaitingUI ====================
 
+        /// <summary>构建全局防穿透等待遮罩 WaitingUI.prefab</summary>
         private static void BuildWaitingUI()
         {
+            // 1. 创建窗口根节点、半透明遮罩与居中提示面板
             GameObject root = CreateWindowRoot("WaitingUI", out RectTransform cover, out UIReferenceCollector refs);
             AddFullBg(cover, new Color(0f, 0f, 0f, 0.55f));
 
@@ -983,6 +1050,7 @@ namespace SimpleRustActor.Editor
             AddOutline(panel.gameObject, new Color(0.96f, 0.62f, 0.04f, 0.45f), 1.5f);
             Text tip = CreateText(panel, "TipText", "正在握手并进入 1服...", 16, ColGoldLight, TextAnchor.MiddleCenter, true);
 
+            // 2. 注册提示文本引用并保存 Prefab
             refs.SetEntry("TipText", tip);
 
             SavePrefab(root, "WaitingUI");
@@ -990,8 +1058,10 @@ namespace SimpleRustActor.Editor
 
         // ==================== 基础辅助方法 ====================
 
+        /// <summary>创建标准 ScreenSpaceOverlay 窗口根节点、CanvasScaler、引用收集器与 Cover 容器</summary>
         private static GameObject CreateWindowRoot(string name, out RectTransform cover, out UIReferenceCollector refs)
         {
+            // 1. 创建根节点并配置 1280x720 Expand 自适应 Canvas
             var root = new GameObject(
                 name,
                 typeof(RectTransform),
@@ -1008,19 +1078,23 @@ namespace SimpleRustActor.Editor
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
+            // 2. 提取引用收集器并创建全屏拉伸 Cover 子节点
             refs = root.GetComponent<UIReferenceCollector>();
             cover = CreateRect(root.transform, "Cover", Vector2.zero);
             StretchFull(cover, 0);
             return root;
         }
 
+        /// <summary>将构建完成的临时窗口对象保存为 Resources Prefab 并销毁场景临时节点</summary>
         private static void SavePrefab(GameObject root, string prefabName)
         {
+            // 1. 保存为 Prefab 资产并清理内存中的临时 GameObject
             string path = $"{ResourcesDir}/{prefabName}.prefab";
             PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
         }
 
+        /// <summary>创建带左右弹性分组的标准顶部导航栏</summary>
         private static RectTransform CreateTopBar(RectTransform cover, out RectTransform left, out RectTransform right)
         {
             // 1. 顶部栏自身使用整行弹性水平布局，彻底避免左右区在任意宽高比下重叠
@@ -1069,8 +1143,10 @@ namespace SimpleRustActor.Editor
             return bar;
         }
 
+        /// <summary>创建带标题文案与右上角关闭按钮的标准弹窗顶栏</summary>
         private static RectTransform CreateModalHeader(RectTransform dlg, string title, out Text titleTxt, out Button closeBtn)
         {
+            // 1. 创建顶栏背景条并锚定到弹窗顶部
             RectTransform header = CreatePanel(dlg, "Header", ColTopBar, Vector2.zero, false);
             header.anchorMin = new Vector2(0, 1);
             header.anchorMax = new Vector2(1, 1);
@@ -1078,6 +1154,7 @@ namespace SimpleRustActor.Editor
             header.sizeDelta = new Vector2(0, 56);
             header.anchoredPosition = Vector2.zero;
 
+            // 2. 创建左侧标题文本与右侧关闭按钮
             titleTxt = CreateText(header, "TitleText", title, 19, ColGoldLight, TextAnchor.MiddleLeft, true, 22);
             titleTxt.rectTransform.offsetMax = new Vector2(-120, 0);
 
@@ -1092,8 +1169,10 @@ namespace SimpleRustActor.Editor
             return header;
         }
 
+        /// <summary>创建铺满窗口的全屏半透明遮罩关闭按钮</summary>
         private static Button CreateBackdropButton(RectTransform cover)
         {
+            // 1. 创建全屏遮罩按钮节点并关闭默认颜色过渡动画
             var go = new GameObject("BackdropBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(cover, false);
             StretchFull(go.GetComponent<RectTransform>(), 0);
@@ -1103,6 +1182,7 @@ namespace SimpleRustActor.Editor
             return btn;
         }
 
+        /// <summary>创建顶部栏自适应宽度的键值状态胶囊（如昵称、欢乐豆、积分、战绩）</summary>
         private static Text CreateStatChip(RectTransform parent, string name, string label, string value, Color valueColor, float minWidth)
         {
             // 1. Chip 容器采用自适应宽度水平布局，保证长昵称或战绩自动撑开不换行
@@ -1125,8 +1205,10 @@ namespace SimpleRustActor.Editor
             return v;
         }
 
+        /// <summary>创建大厅底部可点击的快捷功能入口卡片</summary>
         private static Button CreateFeatureCard(RectTransform parent, string name, string icon, string title, string sub, out Text titleText, out Text subText)
         {
+            // 1. 创建卡片面板、描边、按钮与垂直排版容器
             RectTransform card = CreatePanel(parent, name, ColCard, Vector2.zero);
             AddOutline(card.gameObject, new Color(1, 1, 1, 0.10f), 1f);
             var btn = card.gameObject.AddComponent<Button>();
@@ -1140,6 +1222,7 @@ namespace SimpleRustActor.Editor
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
+            // 2. 填充图标标签、主标题与副标题说明文本
             Text ic = CreateText(card, "IconText", icon, 22, ColGoldLight, TextAnchor.MiddleLeft, true);
             AddLayoutElement(ic.gameObject, 30);
             titleText = CreateText(card, "TitleText", title, 18, ColTextPrimary, TextAnchor.MiddleLeft, true);
@@ -1149,8 +1232,10 @@ namespace SimpleRustActor.Editor
             return btn;
         }
 
+        /// <summary>创建对局房间中的单个玩家座位卡片并按前缀注册语义引用</summary>
         private static void CreateSeatCard(RectTransform parent, string prefix, UIReferenceCollector refs)
         {
+            // 1. 创建座位卡片容器与执子颜色圆点
             RectTransform card = CreatePanel(parent, prefix, ColCard, Vector2.zero);
             var hlg = card.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.padding = new RectOffset(14, 14, 8, 8);
@@ -1167,6 +1252,7 @@ namespace SimpleRustActor.Editor
             ApplyRounded(dotGo.GetComponent<Image>(), true);
             AddLayoutElement(dotGo, 26, 26, 26, 26);
 
+            // 2. 创建右侧昵称与积分在线状态信息列
             RectTransform info = CreateRect(card, "Info", new Vector2(190, 44));
             var infoLe = AddLayoutElement(info.gameObject, 44, -1, 44, 140);
             infoLe.flexibleWidth = 1f;
@@ -1183,6 +1269,7 @@ namespace SimpleRustActor.Editor
             metaTxt.supportRichText = true;
             AddLayoutElement(metaTxt.gameObject, 18);
 
+            // 3. 按座位前缀注册全部控件引用
             refs.SetEntry(prefix + "Root", card.gameObject);
             refs.SetEntry(prefix + "Bg", card.GetComponent<Image>());
             refs.SetEntry(prefix + "Dot", dotGo.GetComponent<Image>());
@@ -1190,8 +1277,10 @@ namespace SimpleRustActor.Editor
             refs.SetEntry(prefix + "Meta", metaTxt);
         }
 
+        /// <summary>创建带 Mask 视口与自适应 Content 高度的纵向滚动视图</summary>
         private static ScrollRect CreateVerticalScroll(Transform parent, string name, Vector2 offsetMin, Vector2 offsetMax, float spacing)
         {
+            // 1. 创建 ScrollRect 根节点与裁切 Viewport
             var go = new GameObject(name, typeof(RectTransform), typeof(ScrollRect), typeof(Image));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1208,6 +1297,7 @@ namespace SimpleRustActor.Editor
             vpGo.GetComponent<Image>().color = Color.white;
             vpGo.GetComponent<Mask>().showMaskGraphic = false;
 
+            // 2. 创建自适应垂直列表 Content 节点
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             contentGo.transform.SetParent(vpGo.transform, false);
             var cRt = contentGo.GetComponent<RectTransform>();
@@ -1227,6 +1317,7 @@ namespace SimpleRustActor.Editor
             var csf = contentGo.GetComponent<ContentSizeFitter>();
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            // 3. 绑定 ScrollRect 视口、内容节点与纵向滚动参数
             var sr = go.GetComponent<ScrollRect>();
             sr.viewport = vpRt;
             sr.content = cRt;
@@ -1238,8 +1329,10 @@ namespace SimpleRustActor.Editor
             return sr;
         }
 
+        /// <summary>创建胶囊圆角标签容器及其居中文本</summary>
         private static RectTransform CreatePill(Transform parent, string name, string textName, string text, Color bg, Color fg, float w, float h, out Text labelText)
         {
+            // 1. 创建胶囊圆角面板并挂载居中单行文本
             RectTransform pill = CreatePanel(parent, name, bg, new Vector2(w, h), false);
             ApplyRounded(pill.GetComponent<Image>(), true);
             labelText = CreateText(pill, textName, text, 13, fg, TextAnchor.MiddleCenter, false, 12);
@@ -1247,8 +1340,10 @@ namespace SimpleRustActor.Editor
             return pill;
         }
 
+        /// <summary>创建带圆角底板、描边与占位文本的 UGUI InputField</summary>
         private static InputField CreateInputField(Transform parent, string name, string placeholder, float height)
         {
+            // 1. 创建输入框节点并配置圆角背景与描边
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(InputField));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1260,6 +1355,7 @@ namespace SimpleRustActor.Editor
             ApplyRounded(bg, false);
             AddOutline(go, new Color(1, 1, 1, 0.14f), 1f);
 
+            // 2. 创建 Placeholder/Text 子节点并绑定至 InputField
             Text ph = CreateText(rt, "Placeholder", placeholder, 14, ColTextMuted, TextAnchor.MiddleLeft, false, 14);
             ph.fontStyle = FontStyle.Normal;
             ph.verticalOverflow = VerticalWrapMode.Truncate;
@@ -1275,8 +1371,10 @@ namespace SimpleRustActor.Editor
             return input;
         }
 
+        /// <summary>创建带圆角底图、交互态着色与居中文本的标准按钮</summary>
         private static Button CreateButton(Transform parent, string name, string label, Color bg, Color fg, float height, int fontSize, bool bold, out Text labelText)
         {
+            // 1. 创建按钮节点并设置圆角底色与交互状态色彩
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1295,13 +1393,16 @@ namespace SimpleRustActor.Editor
             colors.disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.45f);
             btn.colors = colors;
 
+            // 2. 创建按钮居中标签文本并返回按钮组件
             labelText = CreateText(rt, "Text", label, fontSize, fg, TextAnchor.MiddleCenter, bold);
             labelText.horizontalOverflow = HorizontalWrapMode.Overflow;
             return btn;
         }
 
+        /// <summary>创建铺满父节点的 UGUI Text 控件并统一配置持久化中文字体</summary>
         private static Text CreateText(Transform parent, string name, string content, int fontSize, Color color, TextAnchor align, bool bold, float padX = 0)
         {
+            // 1. 创建文本节点并按水平内边距铺满父容器
             var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1310,6 +1411,7 @@ namespace SimpleRustActor.Editor
             rt.offsetMin = new Vector2(padX, 0);
             rt.offsetMax = new Vector2(-padX, 0);
 
+            // 2. 配置字体、字号、颜色、对齐与溢出模式
             var txt = go.GetComponent<Text>();
             txt.font = UiFont;
             txt.text = content;
@@ -1322,8 +1424,10 @@ namespace SimpleRustActor.Editor
             return txt;
         }
 
+        /// <summary>创建带纯色或九宫格圆角底图的面板节点</summary>
         private static RectTransform CreatePanel(Transform parent, string name, Color color, Vector2 size, bool rounded = true)
         {
+            // 1. 创建面板节点并应用底色与可选圆角九宫格
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1334,8 +1438,10 @@ namespace SimpleRustActor.Editor
             return rt;
         }
 
+        /// <summary>为 Image 组件应用九宫格圆角矩形或胶囊贴图</summary>
         private static void ApplyRounded(Image img, bool pill)
         {
+            // 1. 校验组件并按样式应用对应的九宫格 Sprite
             if (img == null) return;
             Sprite sprite = pill ? RoundedPillSprite : RoundedRectSprite;
             if (sprite != null)
@@ -1345,8 +1451,10 @@ namespace SimpleRustActor.Editor
             }
         }
 
+        /// <summary>创建纯 RectTransform 空白布局节点</summary>
         private static RectTransform CreateRect(Transform parent, string name, Vector2 size)
         {
+            // 1. 创建空白 RectTransform 节点并设置初始尺寸
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
@@ -1354,20 +1462,25 @@ namespace SimpleRustActor.Editor
             return rt;
         }
 
+        /// <summary>在父节点下添加铺满全屏的纯色背景板</summary>
         private static void AddFullBg(RectTransform parent, Color color)
         {
+            // 1. 创建直角面板并拉伸铺满父节点
             RectTransform bg = CreatePanel(parent, "Bg", color, Vector2.zero, false);
             StretchFull(bg, 0);
         }
 
+        /// <summary>将 RectTransform 锚点设为四边拉伸并应用统一内缩边距</summary>
         private static void StretchFull(RectTransform rt, float inset)
         {
+            // 1. 设置全拉伸锚点与四边内缩偏移
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(inset, inset);
             rt.offsetMax = new Vector2(-inset, -inset);
         }
 
+        /// <summary>为节点附加或更新 LayoutElement 尺寸约束并同步 RectTransform 初始大小</summary>
         private static LayoutElement AddLayoutElement(
             GameObject go,
             float preferredHeight,
@@ -1375,12 +1488,14 @@ namespace SimpleRustActor.Editor
             float minHeight = -1,
             float minWidth = -1)
         {
+            // 1. 获取或挂载 LayoutElement 并写入非负尺寸约束
             var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
             if (preferredHeight >= 0) le.preferredHeight = preferredHeight;
             if (preferredWidth >= 0) le.preferredWidth = preferredWidth;
             if (minHeight >= 0) le.minHeight = minHeight;
             if (minWidth >= 0) le.minWidth = minWidth;
 
+            // 2. 同步 RectTransform 的初始 sizeDelta，保证 Editor 离线预览准确
             var rt = go.GetComponent<RectTransform>();
             if (rt != null)
             {
@@ -1394,20 +1509,26 @@ namespace SimpleRustActor.Editor
             return le;
         }
 
+        /// <summary>为 UI 节点添加 UGUI Outline 外描边组件</summary>
         private static void AddOutline(GameObject go, Color color, float dist)
         {
+            // 1. 挂载 Outline 并设置描边颜色与偏移距离
             var outline = go.AddComponent<Outline>();
             outline.effectColor = color;
             outline.effectDistance = new Vector2(dist, -dist);
         }
 
+        /// <summary>确保目标磁盘目录存在，缺失时自动创建</summary>
         private static void EnsureDir(string dir)
         {
+            // 1. 检测目录不存在时创建目录
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
         }
 
+        /// <summary>将十六进制 HTML 色值字符串解析为 Unity Color</summary>
         private static Color Hex(string html)
         {
+            // 1. 解析色值并在失败时回退为白色
             return ColorUtility.TryParseHtmlString(html, out Color c) ? c : Color.white;
         }
     }

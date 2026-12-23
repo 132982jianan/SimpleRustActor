@@ -15,6 +15,7 @@ local GameApp = Class("GameApp")
 
 --- 构造函数：初始化运行状态标记
 function GameApp:Ctor()
+    -- 1. 初始化启动状态标志
     self._started = false
 end
 
@@ -71,11 +72,15 @@ end
 -- 创建唯一启动类实例并桥接给 C# LuaManager 全局回调
 local app = GameApp.New()
 
+--- C# LuaManager 主循环每帧回调入口
 function OnLuaUpdate(dt)
+    -- 1. 转发每帧时间步长至唯一 GameApp 实例
     app:Update(dt)
 end
 
+--- C# LuaManager 退出停机回调入口
 function OnLuaShutdown()
+    -- 1. 通知唯一 GameApp 实例执行统一停机清理
     app:Shutdown()
 end
 
