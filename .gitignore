@@ -9,7 +9,6 @@ server/insight_web/dist/
 
 # Docker 运行期挂载数据、日志与本机环境文件
 deploy/data/
-deploy/.env
 
 # 编辑器与系统临时文件
 .idea/
